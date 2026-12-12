@@ -1056,6 +1056,26 @@ export function Game() {
     [selectedPropertyId]
   );
 
+  const humanPlayers = gameState ? gameState.players.filter((p) => !p.isAI) : [];
+  const viewerCandidate = gameState
+    ? gameState.players.find((p) => p.clientId === TAB_CLIENT_ID) ??
+      (currentPlayer && !currentPlayer.isAI
+        ? currentPlayer
+        : humanPlayers[0] ?? currentPlayer)
+    : undefined;
+
+  const myPurchasedProps = useMemo(() => {
+    if (!gameState || !viewerCandidate) return [];
+    return gameState.board
+      .filter((p) => p.ownerId === viewerCandidate.id)
+      .sort((a, b) => {
+        const ga = a.group ? (GROUP_ORDER[a.group] ?? 99) : 99;
+        const gb = b.group ? (GROUP_ORDER[b.group] ?? 99) : 99;
+        if (ga !== gb) return ga - gb;
+        return a.boardPosition - b.boardPosition;
+      });
+  }, [gameState, viewerCandidate?.id]);
+
   const handleSendEmote = (emoji: string) => {
     if (!gameState) return;
     const senderPlayer =
@@ -1312,31 +1332,15 @@ export function Game() {
   const currentSpace = gameState.board.find(
     (p) => p.boardPosition === currentPlayer.position
   );
-
-  const humanPlayers = gameState.players.filter((p) => !p.isAI);
-  const localViewerPlayer =
-    gameState.players.find((p) => p.clientId === TAB_CLIENT_ID) ??
-    (!currentPlayer.isAI ? currentPlayer : humanPlayers[0] ?? currentPlayer);
-
-  const myPurchasedProps = useMemo(
-    () =>
-      gameState.board
-        .filter((p) => p.ownerId === localViewerPlayer.id)
-        .sort((a, b) => {
-          const ga = a.group ? (GROUP_ORDER[a.group] ?? 99) : 99;
-          const gb = b.group ? (GROUP_ORDER[b.group] ?? 99) : 99;
-          if (ga !== gb) return ga - gb;
-          return a.boardPosition - b.boardPosition;
-        }),
-    [gameState.board, localViewerPlayer.id]
-  );
+  const localViewerPlayer = viewerCandidate ?? currentPlayer;
+  const viewerPlayer = localViewerPlayer;
   const getGroupProgress = (prop: (typeof myPurchasedProps)[number]) => {
     if (!prop.group) return { owned: 1, total: 1, fullSet: false };
     const groupProps = gameState.board.filter((p) => p.group === prop.group);
-    const owned = groupProps.filter((p) => p.ownerId === localViewerPlayer.id).length;
+    const owned = groupProps.filter((p) => p.ownerId === viewerPlayer.id).length;
     const fullSet =
       groupProps.length > 0 &&
-      groupProps.every((p) => p.ownerId === localViewerPlayer.id && !p.isMortgaged);
+      groupProps.every((p) => p.ownerId === viewerPlayer.id && !p.isMortgaged);
     return { owned, total: groupProps.length, fullSet };
   };
   const myPortfolioValue = myPurchasedProps.reduce(

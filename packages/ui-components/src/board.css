@@ -446,6 +446,7 @@
   overflow: hidden;
   transition: transform 0.14s ease-out;
   text-align: center;
+  contain: layout style;
 }
 
 .monopoly-tile:hover {
@@ -1657,5 +1658,33 @@
   .board-token {
     will-change: transform;
     transform: translateZ(0);
+  }
+}
+
+/* PC Web Browser (>= 1024px): larger property names & icons without altering mobile phones */
+@media (min-width: 1024px) {
+  .tile-name {
+    font-size: clamp(8.5px, 1.15cqi, 12px);
+    line-height: 1.06;
+  }
+
+  .tile-price {
+    font-size: clamp(8.5px, 1.12cqi, 11.5px);
+  }
+
+  .tile-tax-amount {
+    font-size: clamp(7.5px, 0.96cqi, 10px);
+  }
+
+  .tile-fluid-icon {
+    width: clamp(28px, 5.4cqi, 54px);
+    height: clamp(28px, 5.4cqi, 54px);
+    max-width: 92%;
+    max-height: 92%;
+  }
+
+  .corner-fluid-svg {
+    width: clamp(32px, 6.2cqi, 56px);
+    height: clamp(32px, 6.2cqi, 56px);
   }
 }
