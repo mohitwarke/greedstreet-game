@@ -358,6 +358,34 @@
   border-bottom: 1px solid rgba(255, 255, 255, 0.22);
 }
 
+@keyframes gsModalOverlayIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes gsModalPopIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.gs-modal-overlay-in {
+  animation: gsModalOverlayIn 120ms ease-out;
+}
+
+.gs-modal-pop-in {
+  animation: gsModalPopIn 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .modal-title {
   margin: 0;
   font-family: 'Lilita One', 'Fredoka', 'Plus Jakarta Sans', sans-serif;
@@ -367,7 +395,7 @@
   background: linear-gradient(180deg, #fef9c3 0%, #fbbf24 55%, #f97316 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 2px 0 rgba(15, 23, 42, 0.55));
+  text-shadow: 0 2px 0 rgba(15, 23, 42, 0.4);
 }
 
 .modal-close {
@@ -1247,7 +1275,6 @@
   justify-content: center;
   z-index: 100;
   border-radius: inherit;
-  backdrop-filter: blur(2px);
 }
 
 .loading-content {

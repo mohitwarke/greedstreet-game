@@ -70,8 +70,11 @@ export class GameEngine {
     // Execute move based on action
     this.executeMove(newState, fullMove);
 
-    // Add to move log
+    // Add to move log (capped cleanly to keep clones & sync frames fast over long matches)
     newState.moveLog.push(fullMove);
+    if (newState.moveLog.length > 120) {
+      newState.moveLog.splice(0, newState.moveLog.length - 120);
+    }
 
     // Update state
     this.state = newState;

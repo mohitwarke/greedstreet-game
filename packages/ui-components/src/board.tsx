@@ -2,15 +2,10 @@
 
 import React, { useMemo, useState } from 'react';
 import {
-  Lightbulb,
-  Droplets,
-  Gem,
-  Coins,
   ArrowLeft,
   ShieldAlert,
   RotateCcw,
   Sparkles,
-  Car,
 } from 'lucide-react';
 import type { Property, Player, GameState, PropertyGroup, UUID } from '@monopoly/shared';
 import {
@@ -25,6 +20,10 @@ import {
   MiniHotel3D,
   TreasureChestSVG,
   SteamTrainSVG,
+  ElectricBulbSVG,
+  WaterFaucetSVG,
+  ChanceQuestionSVG,
+  IncomeTaxDiamondSVG,
   JailCartoonSVG,
   GoToJailOfficerSVG,
   FreeParkingCarSVG,
@@ -261,36 +260,32 @@ function getGridPlacement(pos: number): {
 function getSpecialIcon(property: Property, edge: BoardEdge) {
   const name = property.name.toLowerCase();
   if (property.type === PropertyTypeEnum.RAILROAD) {
-    return <SteamTrainSVG size={22} />;
+    return <SteamTrainSVG className="tile-fluid-icon" />;
   }
   if (property.type === PropertyTypeEnum.UTILITY) {
     return name.includes('power') || name.includes('electric') ? (
-      <Lightbulb className="space-icon space-icon-electric" size={19} />
+      <ElectricBulbSVG className="tile-fluid-icon" />
     ) : (
-      <Droplets className="space-icon space-icon-water" size={19} />
+      <WaterFaucetSVG className="tile-fluid-icon" />
     );
   }
   if (name.includes('chance')) {
-    const colorClass =
+    const chanceColor =
       edge === 'bottom'
-        ? 'text-pink-600'
+        ? '#ec4899'
         : edge === 'top'
-          ? 'text-sky-600'
-          : 'text-orange-500';
-    return (
-      <span className={`font-['Lilita_One',sans-serif] text-[20px] leading-none ${colorClass}`}>
-        ?
-      </span>
-    );
+          ? '#0284c7'
+          : '#f97316';
+    return <ChanceQuestionSVG color={chanceColor} className="tile-fluid-icon" />;
   }
   if (name.includes('community')) {
-    return <TreasureChestSVG size={22} />;
+    return <TreasureChestSVG className="tile-fluid-icon" />;
   }
   if (name.includes('luxury')) {
-    return <LuxuryTaxRingSVG size={22} />;
+    return <LuxuryTaxRingSVG className="tile-fluid-icon" />;
   }
   if (name.includes('income')) {
-    return <Coins className="space-icon space-icon-tax" size={19} />;
+    return <IncomeTaxDiamondSVG className="tile-fluid-icon" />;
   }
   return null;
 }
@@ -453,14 +448,14 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
           <div className="corner-content corner-go">
             <span className="corner-sub">COLLECT $200</span>
             <span className="corner-go-title">GO</span>
-            <ArrowLeft className="corner-go-arrow" size={26} strokeWidth={3} />
+            <ArrowLeft className="corner-go-arrow corner-fluid-svg" strokeWidth={3} />
           </div>
         )}
         {pos === 10 && (
           <div className="corner-content corner-jail">
             <span className="jail-side-label">JUST</span>
             <div className="jail-box">
-              <JailCartoonSVG size={38} />
+              <JailCartoonSVG className="corner-jail-svg" />
             </div>
             <span className="jail-visiting">VISITING</span>
           </div>
@@ -468,7 +463,7 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
         {pos === 20 && (
           <div className="corner-content corner-parking">
             <span className="corner-sub">FREE</span>
-            <FreeParkingCarSVG size={36} />
+            <FreeParkingCarSVG className="corner-fluid-svg" />
             <span className="corner-sub">PARKING</span>
             {freeParkingJackpot > 0 && (
               <span className="jackpot-pill">{formatMoney(freeParkingJackpot)}</span>
@@ -478,7 +473,7 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
         {pos === 30 && (
           <div className="corner-content corner-gotojail">
             <span className="corner-sub">GO TO</span>
-            <GoToJailOfficerSVG size={36} />
+            <GoToJailOfficerSVG className="corner-fluid-svg" />
             <span className="corner-sub">JAIL</span>
           </div>
         )}
@@ -505,14 +500,14 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
             >
               {property.houses === 5 ? (
                 <span className="inline-flex items-center justify-center">
-                  <MiniHotel3D size={16} />
+                  <MiniHotel3D className="tile-hotel-svg" />
                 </span>
               ) : (
                 <span className="tile-house-row">
                   {Array.from({ length: property.houses }, (_, idx) => (
                     <MiniHouse3D
                       key={idx}
-                      size={property.houses >= 4 ? 10 : property.houses === 3 ? 12 : 13}
+                      className={`tile-house-svg ${property.houses >= 4 ? 'is-compact' : ''}`}
                     />
                   ))}
                 </span>

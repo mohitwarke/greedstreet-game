@@ -379,47 +379,37 @@ export const Modal: React.FC<ModalProps> = ({
   };
 
   return (
-    <AnimatePresence>
-      <motion.div
-        className="modal-overlay"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        onClick={closeOnOverlayClick ? onClose : undefined}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={title ? 'modal-title' : undefined}
+    <div
+      className="modal-overlay gs-modal-overlay-in"
+      onClick={closeOnOverlayClick ? onClose : undefined}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={title ? 'modal-title' : undefined}
+    >
+      <div
+        className={`modal ${sizeStyles[size]} gs-modal-pop-in`}
+        onClick={e => e.stopPropagation()}
       >
-        <motion.div
-          className={`modal ${sizeStyles[size]}`}
-          initial={{ opacity: 0, scale: 0.95, y: 20 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 20 }}
-          transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-          onClick={e => e.stopPropagation()}
-        >
-          {(title || showCloseButton) && (
-            <div className="modal-header">
-              {title && <h2 id="modal-title" className="modal-title">{title}</h2>}
-              {showCloseButton && (
-                <motion.button
-                  className="modal-close"
-                  onClick={onClose}
-                  whileHover={{ scale: 1.1 }}
-                  whileTap={{ scale: 0.9 }}
-                  aria-label="Close modal"
-                >
-                  <X size={20} />
-                </motion.button>
-              )}
-            </div>
-          )}
-          <div className="modal-content">
-            {children}
+        {(title || showCloseButton) && (
+          <div className="modal-header">
+            {title && <h2 id="modal-title" className="modal-title">{title}</h2>}
+            {showCloseButton && (
+              <button
+                type="button"
+                className="modal-close"
+                onClick={onClose}
+                aria-label="Close modal"
+              >
+                <X size={20} />
+              </button>
+            )}
           </div>
-        </motion.div>
-      </motion.div>
-    </AnimatePresence>
+        )}
+        <div className="modal-content">
+          {children}
+        </div>
+      </div>
+    </div>
   );
 };
 

@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   BookOpen,
   X,
@@ -199,24 +198,17 @@ export const RulebookModal: React.FC<RulebookModalProps> = ({ open, onClose }) =
     el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  if (!open) return null;
+
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={onClose}
-        >
-          <motion.div
-            className="w-full max-w-3xl max-h-[88vh] overflow-y-auto bg-[#14192e] border-2 border-amber-300/60 rounded-[28px] p-4 sm:p-6 shadow-[0_24px_60px_rgba(0,0,0,0.65)] text-white space-y-4"
-            initial={{ scale: 0.92, y: 18, opacity: 0 }}
-            animate={{ scale: 1, y: 0, opacity: 1 }}
-            exit={{ scale: 0.94, y: 10, opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            onClick={(e) => e.stopPropagation()}
-          >
+    <div
+      className="fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-3 sm:p-4 gs-modal-overlay-in"
+      onClick={onClose}
+    >
+      <div
+        className="gs-surface w-full max-w-3xl max-h-[88vh] overflow-y-auto bg-[#14192e] border-2 border-amber-300/60 rounded-[28px] p-4 sm:p-6 shadow-[0_24px_60px_rgba(0,0,0,0.65)] text-white space-y-4 gs-modal-pop-in"
+        onClick={(e) => e.stopPropagation()}
+      >
             {/* Header */}
             <div className="flex items-center justify-between pb-3 border-b border-white/15">
               <div className="flex items-center gap-3">
@@ -400,9 +392,7 @@ export const RulebookModal: React.FC<RulebookModalProps> = ({ open, onClose }) =
                 </div>
               )}
             </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+          </div>
+        </div>
   );
 };

@@ -163,7 +163,7 @@
   }
 
   .card {
-    @apply bg-gray-800/50 backdrop-blur-sm border border-gray-700 rounded-xl;
+    @apply bg-gray-800/80 border border-gray-700 rounded-xl;
   }
 
   .card-outlined {
@@ -187,7 +187,7 @@
   }
 
   .modal-overlay {
-    @apply fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4;
+    @apply fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4;
   }
 
   .modal {
@@ -636,7 +636,7 @@
   }
 
   .loading-overlay {
-    @apply absolute inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50;
+    @apply absolute inset-0 bg-black/75 flex items-center justify-center z-50;
   }
 
   .loading-content {
@@ -867,6 +867,22 @@
 :root[data-app-theme='light'] .gs-game-shell .gs-surface .bg-gradient-to-b .text-white,
 :root[data-app-theme='light'] .gs-game-shell .gs-surface .bg-gradient-to-b {
   color: #ffffff !important;
+}
+
+@keyframes gsTimerDrain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.gs-timer-drain {
+  animation-name: gsTimerDrain;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+  will-change: transform;
 }
 
 :root[data-app-theme='amoled'] body {

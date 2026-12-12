@@ -1,5 +1,4 @@
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useEffect, useState } from 'react';
 import { Input, Modal } from '@monopoly/ui-components';
 import {
   formatMoney,
@@ -32,8 +31,10 @@ interface AuctionModalProps {
   auctionOpenBidding: boolean;
   auctionPassedPlayerIds: UUID[];
   isMyTurn: boolean;
-  turnSecondsLeft: number;
-  timerMaxSeconds: number;
+  timerResetKey?: string;
+  durationSeconds?: number;
+  turnSecondsLeft?: number;
+  timerMaxSeconds?: number;
   glassButtonClass: string;
   onMinimize: () => void;
   onBuyProperty: (propertyId: UUID) => void;
@@ -41,6 +42,41 @@ interface AuctionModalProps {
   onAuctionBid: (auctionId: UUID, amount: number, bidderId?: UUID) => void;
   onPassAuction: (forceFinalize?: boolean, passerId?: UUID) => void;
 }
+
+const AuctionCountdownBar: React.FC<{
+  resetKey: string;
+  durationSeconds: number;
+  isOpenBidding: boolean;
+}> = React.memo(({ resetKey, durationSeconds, isOpenBidding }) => {
+  const [sec, setSec] = useState(durationSeconds);
+  useEffect(() => {
+    setSec(durationSeconds);
+    const id = setInterval(() => {
+      setSec((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [resetKey, durationSeconds]);
+
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between text-[11px] font-extrabold">
+        <span className="text-slate-300 uppercase tracking-wider">
+          {isOpenBidding ? 'Live Auction Active' : 'Purchase Decision'}
+        </span>
+        <span className={sec <= 7 ? 'text-rose-400 animate-pulse' : 'text-amber-300'}>
+          {sec}s left
+        </span>
+      </div>
+      <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+        <div
+          key={resetKey}
+          className="h-full w-full origin-left bg-gradient-to-r from-emerald-400 via-amber-300 to-rose-500 gs-timer-drain"
+          style={{ animationDuration: `${durationSeconds}s` }}
+        />
+      </div>
+    </div>
+  );
+});
 
 /**
  * Modular Buy Property & Live Human/AI Auction Modal with quick-pop leading bidder badge.
@@ -54,8 +90,8 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
   auctionOpenBidding,
   auctionPassedPlayerIds,
   isMyTurn,
-  turnSecondsLeft,
-  timerMaxSeconds,
+  timerResetKey,
+  durationSeconds = 60,
   glassButtonClass,
   onMinimize,
   onBuyProperty,
@@ -98,7 +134,6 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
   if (!isOpenBiddingPhase && !isMyTurn) return null;
 
   return (
-    <AnimatePresence>
       <Modal
         isOpen={true}
         onClose={onMinimize}
@@ -112,22 +147,11 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
         }
       >
         <div className="space-y-4">
-          <div className="space-y-1">
-            <div className="flex items-center justify-between text-[11px] font-extrabold">
-              <span className="text-slate-300 uppercase tracking-wider">
-                {auctionOpenBidding ? 'Live Auction Active' : 'Purchase Decision'}
-              </span>
-              <span className={turnSecondsLeft <= 7 ? 'text-rose-400 animate-pulse' : 'text-amber-300'}>
-                {turnSecondsLeft}s left
-              </span>
-            </div>
-            <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-emerald-400 via-amber-300 to-rose-500 transition-all duration-700"
-                style={{ width: `${Math.max(0, Math.min(100, (turnSecondsLeft / timerMaxSeconds) * 100))}%` }}
-              />
-            </div>
-          </div>
+          <AuctionCountdownBar
+            resetKey={timerResetKey ?? `${activeAuction.id}:${auctionOpenBidding ? 'open' : 'buy'}`}
+            durationSeconds={durationSeconds}
+            isOpenBidding={auctionOpenBidding}
+          />
 
           {auctionProperty && (() => {
             const propColor = auctionProperty.group
@@ -137,7 +161,7 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
               auctionProperty.group === PropertyGroup.YELLOW ||
               auctionProperty.group === PropertyGroup.LIGHT_BLUE;
             return (
-              <div className="rounded-2xl overflow-hidden border border-white/30 bg-white/15 backdrop-blur-xl shadow-lg">
+              <div className="rounded-2xl overflow-hidden border border-white/30 bg-slate-950/65 shadow-lg">
                 <div
                   style={{ backgroundColor: propColor }}
                   className="relative overflow-hidden px-4 py-3 border-b border-white/25 flex items-center justify-between"
@@ -326,6 +350,5 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
           )}
         </div>
       </Modal>
-    </AnimatePresence>
   );
 };

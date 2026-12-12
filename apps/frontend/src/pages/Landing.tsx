@@ -253,7 +253,7 @@ export function Landing() {
           {GAME_MODES.map((mode) => (
             <div
               key={mode.title}
-              className="backdrop-blur-sm bg-[#141926]/80 border border-white/10 rounded-[24px] p-5 space-y-3"
+              className="gs-surface bg-[#141926]/90 border border-white/10 rounded-[24px] p-5 space-y-3"
             >
               <div className={`w-10 h-10 rounded-2xl border flex items-center justify-center ${mode.accent}`}>
                 <mode.icon className="w-5 h-5" />

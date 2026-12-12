@@ -270,7 +270,42 @@ export function checkGameOver(gameState: GameState): UUID | null {
  * Deep clone game state (for immutable updates)
  */
 export function cloneGameState(state: GameState): GameState {
-  return JSON.parse(JSON.stringify(state));
+  return {
+    ...state,
+    rulesConfig: {
+      ...state.rulesConfig,
+      customRules: state.rulesConfig.customRules ? [...state.rulesConfig.customRules] : [],
+    },
+    players: state.players.map((p) => ({
+      ...p,
+      properties: [...p.properties],
+    })),
+    board: state.board.map((prop) => ({
+      ...prop,
+    })),
+    chanceDeck: [...state.chanceDeck],
+    chanceDiscard: [...state.chanceDiscard],
+    communityChestDeck: [...state.communityChestDeck],
+    communityChestDiscard: [...state.communityChestDiscard],
+    moveLog: [...state.moveLog],
+    diceRoll: state.diceRoll ? { ...state.diceRoll } : undefined,
+    activeAuction: state.activeAuction
+      ? {
+          ...state.activeAuction,
+          bidders: [...state.activeAuction.bidders],
+        }
+      : undefined,
+    activeTrade: state.activeTrade
+      ? {
+          ...state.activeTrade,
+          offeredProperties: [...state.activeTrade.offeredProperties],
+          requestedProperties: [...state.activeTrade.requestedProperties],
+        }
+      : undefined,
+    lastRentEvent: state.lastRentEvent ? { ...state.lastRentEvent } : undefined,
+    lastTaxPaid: state.lastTaxPaid ? { ...state.lastTaxPaid } : undefined,
+    lastAuctionResult: state.lastAuctionResult ? { ...state.lastAuctionResult } : undefined,
+  };
 }
 
 /**

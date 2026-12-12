@@ -1939,7 +1939,7 @@ export function Play() {
               </div>
             </section>
 
-            <section className="backdrop-blur-sm bg-[#1b223d]/80 border-2 border-white/20 rounded-3xl p-4 space-y-2.5 shadow-2xl">
+            <section className="gs-surface bg-[#1b223d]/90 border-2 border-white/20 rounded-3xl p-4 space-y-2.5 shadow-2xl">
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-amber-300" />
                 <h2 className="text-sm font-extrabold uppercase tracking-wider text-amber-300">

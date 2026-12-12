@@ -1,6 +1,6 @@
 // Game Page - GREEDSTREET 3D Diorama & Responsive HUD
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useGameStore } from '../store/gameStore';
 import {
   TAB_CLIENT_ID,
@@ -15,7 +15,6 @@ import { useAppTheme, type AppThemeMode } from '../services/appTheme';
 import { compressAvatarFile, getStoredAvatar, saveStoredAvatar } from '../services/avatar';
 import { RulebookModal } from '../components/RulebookModal';
 import { generateAIChatReplies } from '../services/localAI';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   Settings,
   Crown,
@@ -93,6 +92,61 @@ const GROUP_LIGHT_TEXT_SETS = new Set<PropertyGroup>([
   PropertyGroup.LIGHT_BLUE,
   PropertyGroup.YELLOW,
 ]);
+
+const GROUP_ORDER: Record<string, number> = {
+  brown: 1,
+  lightBlue: 2,
+  pink: 3,
+  orange: 4,
+  red: 5,
+  yellow: 6,
+  green: 7,
+  darkBlue: 8,
+  railroad: 9,
+  utility: 10,
+};
+
+const TurnCountdownPill: React.FC<{
+  resetKey: string;
+  durationSeconds: number;
+  variant: 'classic' | 'modern';
+}> = React.memo(({ resetKey, durationSeconds, variant }) => {
+  const [sec, setSec] = useState(durationSeconds);
+  useEffect(() => {
+    setSec(durationSeconds);
+    const id = setInterval(() => {
+      setSec((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [resetKey, durationSeconds]);
+
+  return (
+    <span
+      className={`px-2 py-0.5 rounded-full text-[10px] font-black border border-white/40 ${
+        sec <= 7
+          ? 'bg-rose-600 text-white animate-pulse'
+          : variant === 'classic'
+            ? 'bg-slate-950/60 text-amber-300'
+            : 'bg-amber-300 text-slate-950'
+      }`}
+    >
+      {sec}s
+    </span>
+  );
+});
+
+const TurnCountdownBar: React.FC<{
+  resetKey: string;
+  durationSeconds: number;
+}> = React.memo(({ resetKey, durationSeconds }) => (
+  <div className="relative z-10 w-full h-1.5 rounded-full bg-black/30 overflow-hidden border border-white/20">
+    <div
+      key={resetKey}
+      className="h-full w-full origin-left bg-gradient-to-r from-lime-300 via-amber-300 to-yellow-400 gs-timer-drain"
+      style={{ animationDuration: `${durationSeconds}s` }}
+    />
+  </div>
+));
 
 export function Game() {
   const { gameId } = useParams<{ gameId: string }>();
@@ -235,8 +289,7 @@ export function Game() {
   const [activeEmotes, setActiveEmotes] = useState<Record<string, { emoji: string; ts: number }>>({});
   const [rentPopPlayerId, setRentPopPlayerId] = useState<string | null>(null);
   const [showEmoteBar, setShowEmoteBar] = useState(false);
-  const [turnSecondsLeft, setTurnSecondsLeft] = useState<number>(60);
-  const [timerMaxSeconds, setTimerMaxSeconds] = useState<number>(60);
+  const [confirmBankrupt, setConfirmBankrupt] = useState(false);
   const [floatingCashEvents, setFloatingCashEvents] = useState<{ id: string; text: string }[]>([]);
   const [animatedPositions, setAnimatedPositions] = useState<Record<string, number>>({});
   const [isPawnMoving, setIsPawnMoving] = useState<boolean>(false);
@@ -268,6 +321,12 @@ export function Game() {
   const autoDeckRollsLeftRef = useRef<number>(0);
   const prevDiceRollRef = useRef<unknown>(null);
   const lastManualRollAtRef = useRef<number>(0);
+  const mutedRef = useRef<boolean>(muted);
+  mutedRef.current = muted;
+  const autoFlipRef = useRef<boolean>(autoFlipCards);
+  autoFlipRef.current = autoFlipCards;
+  const animationsEnabledRef = useRef<boolean>(animationsEnabled && !reduceMotion);
+  animationsEnabledRef.current = animationsEnabled && !reduceMotion;
 
   const boardHandlersRef = useRef({
     onCollectRent: () => { },
@@ -506,39 +565,20 @@ export function Game() {
   }, [aiTradeStatusMsg, clearTradeStatus]);
 
   // Phase-specific decreasing timer: 60s (1 minute) per turn / buy / live auction
+  // Timer badges & bars run locally in isolated components so <Game /> stays at 0 re-renders/sec!
   const isAuctionPhase = Boolean(gameState?.phase === 'auction' && activeAuction && !isPawnMoving);
   const canRollNow = possibleActions.includes('rollDice');
   const canEndTurnNow = possibleActions.includes('endTurn');
-
-  useEffect(() => {
-    if (!gameState || gameState.phase === 'gameOver' || isPawnMoving) return;
-    const duration = 60;
-    setTimerMaxSeconds(duration);
-    setTurnSecondsLeft(duration);
-
-    const interval = setInterval(() => {
-      setTurnSecondsLeft((prev) => {
-        if (prev <= 1) {
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [gameState?.turn, gameState?.currentPlayerIndex, gameState?.phase, isAuctionPhase, isPawnMoving, canRollNow, canEndTurnNow]);
-
-  // Auto-enforce action when timer reaches 0 + 3-round disconnect/AFK auto-removal
-  useEffect(() => {
-    if (!gameState || isPawnMoving || turnSecondsLeft > 0) return;
+  const turnTimerKey = `${gameState?.turn ?? 0}-${gameState?.currentPlayerIndex ?? 0}-${gameState?.phase ?? 'init'}-${isAuctionPhase ? 'auc' : 'turn'}-${canRollNow ? 'r' : 'n'}-${canEndTurnNow ? 'e' : 'w'}`;
+  const turnTimerExpireRef = useRef<() => void>(() => {});
+  turnTimerExpireRef.current = () => {
+    if (!gameState || isPawnMoving) return;
     if (isAuctionPhase) {
       passAuction(true);
       return;
     }
     if (!currentPlayer) return;
-    // In multiplayer rooms, host tracks missed turns for disconnected/AFK human players
-    if (roomCode && !currentPlayer.isAI && isMyTurn === false) {
-      return;
-    }
+    if (roomCode && !currentPlayer.isAI && !isMyTurn) return;
     if (!isMyTurn || currentPlayer.isAI) return;
 
     if (roomCode) {
@@ -562,12 +602,20 @@ export function Game() {
 
     if (canRollNow && !diceRolling) {
       lastManualRollAtRef.current = Date.now();
-      playDiceRollSound(muted);
+      playDiceRollSound(mutedRef.current);
       rollDice();
     } else if (canEndTurnNow) {
       endTurn();
     }
-  }, [turnSecondsLeft, gameState, isMyTurn, currentPlayer, isPawnMoving, isAuctionPhase, canRollNow, canEndTurnNow, diceRolling, muted, roomCode, passAuction, rollDice, endTurn, declareBankruptcy]);
+  };
+
+  useEffect(() => {
+    if (!gameState || gameState.phase === 'gameOver' || isPawnMoving) return;
+    const timeoutId = setTimeout(() => {
+      turnTimerExpireRef.current();
+    }, 60 * 1000);
+    return () => clearTimeout(timeoutId);
+  }, [turnTimerKey, isPawnMoving, gameState?.phase]);
 
   // Detect +$200 or cash gain for floating effect + chime
   useEffect(() => {
@@ -701,16 +749,16 @@ export function Game() {
           waypoints.forEach((wp, idx) => {
             const t = setTimeout(() => {
               setAnimatedPositions((curr) => ({ ...curr, [p.id]: wp }));
-              playMarbleStepSound(idx, muted);
+              playMarbleStepSound(idx, mutedRef.current);
 
               if (idx === waypoints.length - 1 && (isIncomeTax || isLuxuryTax)) {
                 const deckType: FlippedBoardCardType = isIncomeTax ? 'incomeTax' : 'luxuryTax';
-                if (autoFlipCards) {
+                if (autoFlipRef.current) {
                   deckOpenModeRef.current = 'auto';
                   autoDeckRollsLeftRef.current = 2;
                   setFlippedDeck(deckType);
                 }
-                playTaxSound(muted);
+                playTaxSound(mutedRef.current);
                 const taxInfo = gameState.lastTaxPaid;
                 const recipient = taxInfo?.toFreeParking ? 'Free Parking Pot' : 'Bank';
                 const paidAmt = taxInfo?.amount ?? (isIncomeTax ? gameState.rulesConfig.incomeTaxAmount : gameState.rulesConfig.luxuryTaxAmount);
@@ -730,7 +778,7 @@ export function Game() {
         }
       }
     }
-  }, [gameState?.players, gameState?.lastTaxPaid, muted]);
+  }, [gameState?.players, gameState?.lastTaxPaid]);
 
   // Reliable Chance & Community Chest draw detector (waits for pawn arrival, works even on movement cards!)
   useEffect(() => {
@@ -1126,16 +1174,12 @@ export function Game() {
   if (!gameState || !currentPlayer) {
     return (
       <div className="min-h-screen bg-[#071510] flex items-center justify-center">
-        <motion.div
-          className="text-center space-y-3"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-        >
+        <div className="text-center space-y-3 gs-modal-pop-in">
           <GreedyCashLoader size={92} />
           <p className="text-amber-200 font-['Fredoka',sans-serif] text-base font-bold">
             Counting the cash &amp; setting up the board...
           </p>
-        </motion.div>
+        </div>
       </div>
     );
   }
@@ -1269,31 +1313,23 @@ export function Game() {
     (p) => p.boardPosition === currentPlayer.position
   );
 
-  const GROUP_ORDER: Record<string, number> = {
-    brown: 1,
-    light_blue: 2,
-    pink: 3,
-    orange: 4,
-    red: 5,
-    yellow: 6,
-    green: 7,
-    dark_blue: 8,
-    railroad: 9,
-    utility: 10,
-  };
   const humanPlayers = gameState.players.filter((p) => !p.isAI);
   const localViewerPlayer =
     gameState.players.find((p) => p.clientId === TAB_CLIENT_ID) ??
     (!currentPlayer.isAI ? currentPlayer : humanPlayers[0] ?? currentPlayer);
 
-  const myPurchasedProps = gameState.board
-    .filter((p) => p.ownerId === localViewerPlayer.id)
-    .sort((a, b) => {
-      const ga = a.group ? (GROUP_ORDER[a.group] ?? 99) : 99;
-      const gb = b.group ? (GROUP_ORDER[b.group] ?? 99) : 99;
-      if (ga !== gb) return ga - gb;
-      return a.boardPosition - b.boardPosition;
-    });
+  const myPurchasedProps = useMemo(
+    () =>
+      gameState.board
+        .filter((p) => p.ownerId === localViewerPlayer.id)
+        .sort((a, b) => {
+          const ga = a.group ? (GROUP_ORDER[a.group] ?? 99) : 99;
+          const gb = b.group ? (GROUP_ORDER[b.group] ?? 99) : 99;
+          if (ga !== gb) return ga - gb;
+          return a.boardPosition - b.boardPosition;
+        }),
+    [gameState.board, localViewerPlayer.id]
+  );
   const getGroupProgress = (prop: (typeof myPurchasedProps)[number]) => {
     if (!prop.group) return { owned: 1, total: 1, fullSet: false };
     const groupProps = gameState.board.filter((p) => p.group === prop.group);
@@ -1334,7 +1370,6 @@ export function Game() {
     const ownedGroups = Array.from(
       new Set(ownedProps.map((p) => p.group).filter(Boolean))
     ) as PropertyGroup[];
-    const timerPct = Math.max(0, Math.min(100, (turnSecondsLeft / timerMaxSeconds) * 100));
     const isModernProfile = uiProfile !== 'classic';
     const useDarkInk = isLightHex(player.color);
 
@@ -1405,14 +1440,7 @@ export function Game() {
                   {player.inJail && <Lock className="w-3.5 h-3.5 text-amber-300 flex-shrink-0" />}
                 </p>
                 {isActive && (
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-black border border-white/40 ${turnSecondsLeft <= 7
-                      ? 'bg-rose-600 text-white animate-pulse'
-                      : 'bg-amber-300 text-slate-950'
-                      }`}
-                  >
-                    {turnSecondsLeft}s
-                  </span>
+                  <TurnCountdownPill resetKey={turnTimerKey} durationSeconds={60} variant="modern" />
                 )}
               </div>
 
@@ -1436,17 +1464,7 @@ export function Game() {
             </div>
           </div>
 
-          {isActive && (
-            <div className="relative z-10 w-full h-1.5 rounded-full bg-black/30 overflow-hidden border border-white/20">
-              <div
-                className={`h-full transition-all duration-700 ${turnSecondsLeft <= 7
-                  ? 'bg-gradient-to-r from-rose-400 to-red-500'
-                  : 'bg-gradient-to-r from-emerald-300 via-amber-300 to-yellow-400'
-                  }`}
-                style={{ width: `${timerPct}%` }}
-              />
-            </div>
-          )}
+          {isActive && <TurnCountdownBar resetKey={turnTimerKey} durationSeconds={60} />}
         </div>
       );
     }
@@ -1498,14 +1516,7 @@ export function Game() {
                 </span>
               )}
               {isActive && (
-                <span
-                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-black border border-white/40 ${turnSecondsLeft <= 7
-                    ? 'bg-rose-600 text-white animate-pulse'
-                    : 'bg-slate-950/60 text-amber-300'
-                    }`}
-                >
-                  {turnSecondsLeft}s
-                </span>
+                <TurnCountdownPill resetKey={turnTimerKey} durationSeconds={60} variant="classic" />
               )}
             </div>
             <div className="flex items-center justify-between gap-2 mt-0.5">
@@ -1530,17 +1541,7 @@ export function Game() {
         </div>
 
         {/* Decreasing Turn Timer Bar inside Active Player Profile */}
-        {isActive && (
-          <div className="relative z-10 w-full h-1.5 rounded-full bg-black/30 overflow-hidden border border-white/20">
-            <div
-              className={`h-full transition-all duration-700 ${turnSecondsLeft <= 7
-                ? 'bg-gradient-to-r from-rose-400 to-red-500'
-                : 'bg-gradient-to-r from-lime-300 via-amber-300 to-yellow-400'
-                }`}
-              style={{ width: `${timerPct}%` }}
-            />
-          </div>
-        )}
+        {isActive && <TurnCountdownBar resetKey={turnTimerKey} durationSeconds={60} />}
       </div>
     );
   };
@@ -1557,11 +1558,7 @@ export function Game() {
       {/* Main Full-Screen 16:9 3-Column Layout (Board Maximized to Full Viewport Height) */}
       <main className="relative z-10 max-w-[1640px] mx-auto px-2 sm:px-3 py-2">
         {gameState.phase === 'gameOver' && (
-          <motion.div
-            className="mb-2 p-4 bg-slate-950/90 border-2 border-amber-300 rounded-2xl flex flex-wrap items-center justify-between gap-4 shadow-xl"
-            initial={{ opacity: 0, y: -12 }}
-            animate={{ opacity: 1, y: 0 }}
-          >
+          <div className="mb-2 p-4 bg-slate-950/90 border-2 border-amber-300 rounded-2xl flex flex-wrap items-center justify-between gap-4 shadow-xl gs-modal-pop-in">
             <div className="flex items-center gap-3">
               <Crown className="w-7 h-7 text-amber-300" />
               <div>
@@ -1583,7 +1580,7 @@ export function Game() {
             >
               Play Again
             </Button>
-          </motion.div>
+          </div>
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-[210px_minmax(0,1fr)_228px] xl:grid-cols-[248px_minmax(0,1fr)_264px] gap-2.5 items-start">
@@ -1949,35 +1946,28 @@ export function Game() {
               activeEmotes={activeEmotes}
             />
 
-            {/* Table Popup for Unbought / Inspected Property (3D Flip Entrance, always closable) */}
-            <AnimatePresence>
-              {showPropertyDetail && selectedPropertyId && (
-                <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={() => setShowPropertyDetail(false)}
-                    aria-hidden="true"
+            {/* Table Popup for Unbought / Inspected Property (Lightweight CSS Entrance, always closable) */}
+            {showPropertyDetail && selectedPropertyId && (
+              <>
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setShowPropertyDetail(false)}
+                  aria-hidden="true"
+                />
+                <div
+                  key={selectedPropertyId}
+                  className="fixed lg:absolute right-3 bottom-20 lg:bottom-4 lg:right-4 w-[calc(100vw-24px)] max-w-[280px] z-50 gs-modal-pop-in"
+                >
+                  <PropertyDetail
+                    property={gameState.board.find((p) => p.id === selectedPropertyId)!}
+                    gameState={gameState}
+                    currentPlayer={currentPlayer}
+                    onClose={() => setShowPropertyDetail(false)}
+                    onAction={handleActionClick}
                   />
-                  <motion.div
-                    key={selectedPropertyId}
-                    className="fixed lg:absolute right-3 bottom-20 lg:bottom-4 lg:right-4 w-[calc(100vw-24px)] max-w-[280px] z-50"
-                    style={{ perspective: 900 }}
-                    initial={{ opacity: 0, rotateY: 90, scale: 0.9 }}
-                    animate={{ opacity: 1, rotateY: 0, scale: 1 }}
-                    exit={{ opacity: 0, rotateY: -90, scale: 0.9 }}
-                    transition={{ duration: 0.35, type: 'spring', stiffness: 260, damping: 22 }}
-                  >
-                    <PropertyDetail
-                      property={gameState.board.find((p) => p.id === selectedPropertyId)!}
-                      gameState={gameState}
-                      currentPlayer={currentPlayer}
-                      onClose={() => setShowPropertyDetail(false)}
-                      onAction={handleActionClick}
-                    />
-                  </motion.div>
-                </>
-              )}
-            </AnimatePresence>
+                </div>
+              </>
+            )}
           </div>
 
           {/* RIGHT SIDE: Top Utility Controls + Colored Table Actions + Full-Color OWNED CARDS */}
@@ -2440,14 +2430,13 @@ export function Game() {
       <RulebookModal open={showRules} onClose={() => setShowRules(false)} />
 
       {/* Modern Build & Portfolio Manager Modal */}
-      <AnimatePresence>
-        {showBuildModal && (
-          <Modal
-            isOpen={true}
-            onClose={() => setShowBuildModal(false)}
-            size="lg"
-            title="Build & Manage Properties"
-          >
+      {showBuildModal && (
+        <Modal
+          isOpen={true}
+          onClose={() => setShowBuildModal(false)}
+          size="lg"
+          title="Build & Manage Properties"
+        >
             <div className="space-y-3">
               <div className="flex items-center justify-between px-3 py-2 rounded-2xl bg-white/5 border border-white/15">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
@@ -2571,10 +2560,9 @@ export function Game() {
                   })}
                 </div>
               )}
-            </div>
-          </Modal>
-        )}
-      </AnimatePresence>
+          </div>
+        </Modal>
+      )}
 
       {/* Unified Trade Center Modal (Propose Trade + Active Trades, self-trade prevented) */}
       <TradeCenterModal
@@ -2659,8 +2647,8 @@ export function Game() {
         auctionOpenBidding={auctionOpenBidding}
         auctionPassedPlayerIds={auctionPassedPlayerIds}
         isMyTurn={isMyTurn}
-        turnSecondsLeft={turnSecondsLeft}
-        timerMaxSeconds={timerMaxSeconds}
+        timerResetKey={turnTimerKey}
+        durationSeconds={60}
         glassButtonClass={iphoneGlassBtn}
         onMinimize={() => setShowAuctionModal(false)}
         onBuyProperty={(propertyId) => buyProperty(propertyId)}
@@ -2670,16 +2658,15 @@ export function Game() {
       />
 
       {/* Game Over Victory Modal */}
-      <AnimatePresence>
-        {gameState.phase === 'gameOver' && (
-          <Modal
-            isOpen={true}
-            onClose={() => {
-              navigate('/play');
-            }}
-            size="md"
-            title="Match Complete!"
-          >
+      {gameState.phase === 'gameOver' && (
+        <Modal
+          isOpen={true}
+          onClose={() => {
+            navigate('/play');
+          }}
+          size="md"
+          title="Match Complete!"
+        >
             <div className="space-y-4 text-center py-2">
               <p className="font-['Lilita_One',sans-serif] text-3xl text-amber-300">
                 {gameState.players.find((p) => p.id === gameState.winnerId)?.name ??
@@ -2700,20 +2687,18 @@ export function Game() {
                   Play New Match
                 </button>
               </div>
-            </div>
-          </Modal>
-        )}
-      </AnimatePresence>
+          </div>
+        </Modal>
+      )}
 
       {/* Theme & Board Studio Modal */}
-      <AnimatePresence>
-        {showThemeModal && (
-          <Modal
-            isOpen={true}
-            onClose={() => setShowThemeModal(false)}
-            size="lg"
-            title="Theme & Board Studio"
-          >
+      {showThemeModal && (
+        <Modal
+          isOpen={true}
+          onClose={() => setShowThemeModal(false)}
+          size="lg"
+          title="Theme & Board Studio"
+        >
             <div className="space-y-4">
               {/* Top Description Banner */}
               <div className="rounded-2xl bg-emerald-500/20 border border-emerald-300/45 px-4 py-2.5 text-xs text-emerald-50 leading-relaxed">
@@ -2842,21 +2827,89 @@ export function Game() {
                   })}
                 </div>
               </div>
-            </div>
-          </Modal>
-        )}
-      </AnimatePresence>
+          </div>
+        </Modal>
+      )}
 
-      {/* Settings Modal (Synced with Main Menu Settings + Owner-Only Bankruptcy) */}
-      <AnimatePresence>
-        {showSettings && (
-          <Modal
-            isOpen={true}
-            onClose={() => setShowSettings(false)}
-            size="md"
-            title="Game Settings"
-          >
+      {/* Settings Modal (Top Quick Match Actions + Synced Menu Settings) */}
+      {showSettings && (
+        <Modal
+          isOpen={true}
+          onClose={() => {
+            setConfirmBankrupt(false);
+            setShowSettings(false);
+          }}
+          size="md"
+          title="Game Settings"
+        >
             <div className="space-y-4">
+              {/* Top Quick Match Actions: Leave Game & Self Bankruptcy */}
+              <div className="rounded-2xl bg-black/25 border border-white/15 p-3 space-y-2">
+                <span className="block font-['Fredoka',sans-serif] text-[11px] font-bold text-amber-300 uppercase tracking-wider">
+                  Match Actions
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    className="flex-1 text-xs"
+                    onClick={() => {
+                      setConfirmBankrupt(false);
+                      setShowSettings(false);
+                      navigate('/play');
+                    }}
+                  >
+                    Leave Game
+                  </Button>
+                  {(() => {
+                    const selfPlayer =
+                      (roomCode
+                        ? gameState.players.find((p) => p.clientId === TAB_CLIENT_ID && !p.isBankrupt)
+                        : undefined) ||
+                      (!currentPlayer.isAI && !currentPlayer.isBankrupt
+                        ? currentPlayer
+                        : gameState.players.find((p) => !p.isAI && !p.isBankrupt));
+                    if (!selfPlayer) return null;
+                    if (!confirmBankrupt) {
+                      return (
+                        <Button
+                          variant="danger"
+                          className="flex-1 text-xs"
+                          onClick={() => setConfirmBankrupt(true)}
+                        >
+                          Declare Bankruptcy
+                        </Button>
+                      );
+                    }
+                    return (
+                      <div className="w-full flex items-center gap-2 pt-1">
+                        <Button
+                          variant="danger"
+                          className="flex-1 text-xs"
+                          onClick={() => {
+                            setIsPawnMoving(false);
+                            setShowAuctionModal(false);
+                            setShowTradeModal(false);
+                            setShowProposeTrade(false);
+                            declareBankruptcy(selfPlayer.id);
+                            setConfirmBankrupt(false);
+                            setShowSettings(false);
+                          }}
+                        >
+                          Confirm Bankruptcy ({selfPlayer.name})
+                        </Button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmBankrupt(false)}
+                          className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-slate-200"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    );
+                  })()}
+                </div>
+              </div>
+
               {/* Material You Theme Mode */}
               <div className="space-y-1.5">
                 <span className="block font-['Fredoka',sans-serif] text-xs font-bold text-slate-300 uppercase tracking-wider">
@@ -3142,37 +3195,7 @@ export function Game() {
                 </div>
               </div>
 
-              <hr className="border-white/15" />
-
-              {/* Always-Available Self Bankruptcy (Any player can declare bankruptcy for themselves at any time) */}
-              {(() => {
-                const selfPlayer =
-                  (roomCode
-                    ? gameState.players.find((p) => p.clientId === TAB_CLIENT_ID && !p.isBankrupt)
-                    : undefined) ||
-                  (!currentPlayer.isAI && !currentPlayer.isBankrupt
-                    ? currentPlayer
-                    : gameState.players.find((p) => !p.isAI && !p.isBankrupt));
-                if (!selfPlayer) return null;
-                return (
-                  <Button
-                    variant="danger"
-                    className="w-full"
-                    onClick={() => {
-                      setIsPawnMoving(false);
-                      setShowAuctionModal(false);
-                      setShowTradeModal(false);
-                      setShowProposeTrade(false);
-                      declareBankruptcy(selfPlayer.id);
-                      setShowSettings(false);
-                    }}
-                  >
-                    Declare Bankruptcy ({selfPlayer.name})
-                  </Button>
-                );
-              })()}
-
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -3184,7 +3207,7 @@ export function Game() {
                       // ignore
                     }
                   }}
-                  className="py-2 px-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 text-[11px] font-bold flex items-center justify-center gap-1"
+                  className="py-2 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 text-xs font-bold flex items-center justify-center gap-1.5"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   Clear Saves
@@ -3209,25 +3232,14 @@ export function Game() {
                     localStorage.removeItem('greedstreet_edition');
                     localStorage.removeItem('greedstreet_player_name');
                   }}
-                  className="py-2 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-slate-200 text-[11px] font-bold flex items-center justify-center gap-1"
+                  className="py-2 px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5"
                 >
                   Reset Defaults
                 </button>
-                <Button
-                  variant="outline"
-                  className="text-xs"
-                  onClick={() => {
-                    setShowSettings(false);
-                    navigate('/play');
-                  }}
-                >
-                  Leave Game
-                </Button>
               </div>
-            </div>
-          </Modal>
-        )}
-      </AnimatePresence>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

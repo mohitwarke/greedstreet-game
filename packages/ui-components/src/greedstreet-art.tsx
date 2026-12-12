@@ -175,11 +175,15 @@ export const CubeDice3D: React.FC<{
   );
 });
 
-export const MiniHouse3D: React.FC<{ size?: number }> = ({ size = 14 }) => (
+export const MiniHouse3D: React.FC<{ size?: number; className?: string }> = ({
+  size = 14,
+  className = '',
+}) => (
   <svg
-    width={size}
-    height={size}
+    width={className ? undefined : size}
+    height={className ? undefined : size}
     viewBox="0 0 24 22"
+    className={className}
     style={{ overflow: 'visible' }}
   >
     {/* Chimney */}
@@ -210,11 +214,15 @@ export const MiniHouse3D: React.FC<{ size?: number }> = ({ size = 14 }) => (
   </svg>
 );
 
-export const MiniHotel3D: React.FC<{ size?: number }> = ({ size = 16 }) => (
+export const MiniHotel3D: React.FC<{ size?: number; className?: string }> = ({
+  size = 16,
+  className = '',
+}) => (
   <svg
-    width={size}
-    height={size}
+    width={className ? undefined : size}
+    height={className ? undefined : size}
     viewBox="0 0 26 22"
+    className={className}
     style={{ overflow: 'visible' }}
   >
     {/* Outer white halo */}
@@ -307,22 +315,183 @@ export const PlayerAvatar: React.FC<{
   );
 };
 
-export const TreasureChestSVG: React.FC<{ size?: number }> = ({ size = 22 }) => (
-  <svg width={size} height={size} viewBox="0 0 28 24">
-    <rect x="2" y="8" width="24" height="14" rx="3" fill="#38bdf8" stroke="#0f172a" strokeWidth="2" />
-    <path d="M2 10 C2 4 26 4 26 10 Z" fill="#0284c7" stroke="#0f172a" strokeWidth="2" />
-    <rect x="11" y="10" width="6" height="5" rx="1" fill="#facc15" stroke="#0f172a" strokeWidth="1.5" />
+export const TreasureChestSVG: React.FC<{ size?: number; className?: string }> = ({
+  size,
+  className = '',
+}) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 48 40"
+    className={className}
+    aria-label="Community Chest"
+  >
+    {/* Overflowing cash & gold glow inside open chest */}
+    <rect x="11" y="5" width="26" height="12" rx="2" fill="#4ade80" stroke="#0f172a" strokeWidth="2" transform="rotate(-5 24 11)" />
+    <circle cx="17" cy="14" r="3.5" fill="#facc15" stroke="#0f172a" strokeWidth="1.6" />
+    <circle cx="31" cy="13.5" r="3.5" fill="#facc15" stroke="#0f172a" strokeWidth="1.6" />
+    {/* Open blue lid tilted back */}
+    <path d="M8 14 C8 5, 40 5, 40 14 L38 19 L10 19 Z" fill="#0284c7" stroke="#0f172a" strokeWidth="2.4" strokeLinejoin="round" />
+    {/* Gold chest straps & bottom box */}
+    <rect x="6" y="17" width="36" height="19" rx="4" fill="#38bdf8" stroke="#0f172a" strokeWidth="2.4" />
+    <rect x="12" y="17" width="4" height="19" fill="#facc15" stroke="#0f172a" strokeWidth="1.4" />
+    <rect x="32" y="17" width="4" height="19" fill="#facc15" stroke="#0f172a" strokeWidth="1.4" />
+    <rect x="19.5" y="19" width="9" height="8" rx="2" fill="#facc15" stroke="#0f172a" strokeWidth="2" />
+    <circle cx="24" cy="23" r="1.4" fill="#0f172a" />
   </svg>
 );
 
-export const SteamTrainSVG: React.FC<{ size?: number }> = ({ size = 20 }) => (
-  <svg width={size} height={size} viewBox="0 0 28 24">
-    <rect x="5" y="9" width="16" height="9" rx="2" fill="#0f172a" />
-    <rect x="15" y="4" width="6" height="10" fill="#0f172a" />
-    <rect x="6" y="4" width="4" height="6" fill="#0f172a" />
-    <polygon points="2,18 6,13 6,18" fill="#0f172a" />
-    <circle cx="9" cy="19.5" r="2.5" fill="#1e293b" stroke="#0f172a" strokeWidth="1.5" />
-    <circle cx="17" cy="19.5" r="2.5" fill="#1e293b" stroke="#0f172a" strokeWidth="1.5" />
+export const SteamTrainSVG: React.FC<{ size?: number; className?: string }> = ({
+  size,
+  className = '',
+}) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 48 40"
+    className={className}
+    aria-label="Railroad"
+  >
+    {/* Smokestack & steam puff */}
+    <rect x="11" y="9" width="6" height="9" rx="1" fill="#0f172a" />
+    <rect x="9.5" y="7.5" width="9" height="3" rx="1" fill="#0f172a" />
+    {/* Boiler + Cab silhouette */}
+    <rect x="9" y="16" width="22" height="12" rx="3" fill="#0f172a" />
+    <rect x="27" y="7" width="13" height="21" rx="2" fill="#0f172a" />
+    <rect x="25" y="5.5" width="16.5" height="3.2" rx="1.2" fill="#0f172a" />
+    <rect x="30" y="11" width="6.5" height="6.5" rx="1" fill="#ffffff" />
+    {/* Cowcatcher */}
+    <polygon points="3,28 10,20 10,28" fill="#0f172a" />
+    {/* Connecting rod & bold locomotive wheels */}
+    <circle cx="15" cy="31" r="4.5" fill="#0f172a" />
+    <circle cx="15" cy="31" r="1.7" fill="#ffffff" />
+    <circle cx="25" cy="31" r="4.5" fill="#0f172a" />
+    <circle cx="25" cy="31" r="1.7" fill="#ffffff" />
+    <circle cx="35.5" cy="30.5" r="5" fill="#0f172a" />
+    <circle cx="35.5" cy="30.5" r="2" fill="#ffffff" />
+  </svg>
+);
+
+export const ElectricBulbSVG: React.FC<{ size?: number; className?: string }> = ({
+  size,
+  className = '',
+}) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 48 48"
+    className={className}
+    aria-label="Electric Utility"
+  >
+    {/* Glowing Light Rays */}
+    <g stroke="#f59e0b" strokeWidth="2.8" strokeLinecap="round">
+      <line x1="24" y1="3" x2="24" y2="7" />
+      <line x1="8" y1="10" x2="11.5" y2="13.5" />
+      <line x1="40" y1="10" x2="36.5" y2="13.5" />
+      <line x1="4" y1="22" x2="8.5" y2="22" />
+      <line x1="44" y1="22" x2="39.5" y2="22" />
+    </g>
+    {/* Bright Yellow Glass Bulb */}
+    <path
+      d="M15 26 C12 22, 12 10, 24 10 C36 10, 36 22, 33 26 C30.5 29, 30 32, 30 34 H18 C18 32, 17.5 29, 15 26 Z"
+      fill="#facc15"
+      stroke="#0f172a"
+      strokeWidth="2.5"
+      strokeLinejoin="round"
+    />
+    <path d="M19 18 C19 15, 21.5 14, 24 14" stroke="#fef9c3" strokeWidth="2.2" strokeLinecap="round" fill="none" />
+    <path d="M20 27 L22.5 21 L25.5 21 L28 27" stroke="#0f172a" strokeWidth="1.8" fill="none" strokeLinecap="round" />
+    {/* Screw Base */}
+    <rect x="18.5" y="34" width="11" height="4" rx="1.2" fill="#94a3b8" stroke="#0f172a" strokeWidth="2" />
+    <rect x="19.5" y="38" width="9" height="3.5" rx="1.2" fill="#64748b" stroke="#0f172a" strokeWidth="2" />
+    <path d="M21.5 41.5 H26.5 L25 44 H23 Z" fill="#0f172a" />
+  </svg>
+);
+
+export const WaterFaucetSVG: React.FC<{ size?: number; className?: string }> = ({
+  size,
+  className = '',
+}) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 48 48"
+    className={className}
+    aria-label="Water Utility"
+  >
+    {/* Valve Handle */}
+    <line x1="20" y1="8" x2="32" y2="8" stroke="#0f172a" strokeWidth="4" strokeLinecap="round" />
+    <line x1="20" y1="8" x2="32" y2="8" stroke="#e2e8f0" strokeWidth="2" strokeLinecap="round" />
+    <rect x="24" y="8" width="4" height="7" fill="#94a3b8" stroke="#0f172a" strokeWidth="2" />
+    {/* Chrome Pipe Spout */}
+    <path
+      d="M42 20 H22 C15 20, 11 24, 11 31 H18 C18 27.5, 20 26.5, 23 26.5 H42 Z"
+      fill="#cbd5e1"
+      stroke="#0f172a"
+      strokeWidth="2.4"
+      strokeLinejoin="round"
+    />
+    <rect x="10" y="30" width="9" height="3.5" rx="1.2" fill="#94a3b8" stroke="#0f172a" strokeWidth="2" />
+    {/* Blue Water Drop */}
+    <path
+      d="M14.5 35.5 C14.5 35.5, 19.5 41.5, 19.5 44 C19.5 46.8, 17.3 48, 14.5 48 C11.7 48, 9.5 46.8, 9.5 44 C9.5 41.5, 14.5 35.5, 14.5 35.5 Z"
+      fill="#38bdf8"
+      stroke="#0f172a"
+      strokeWidth="2"
+    />
+  </svg>
+);
+
+export const ChanceQuestionSVG: React.FC<{ color?: string; className?: string }> = ({
+  color = '#ec4899',
+  className = '',
+}) => (
+  <svg viewBox="0 0 40 48" className={className} aria-label="Chance">
+    <path
+      d="M12 17 C12 9.5, 28 9.5, 28 17 C28 22.5, 21.5 23.5, 21.5 28.5"
+      fill="none"
+      stroke="#0f172a"
+      strokeWidth="9.5"
+      strokeLinecap="round"
+    />
+    <path
+      d="M12 17 C12 9.5, 28 9.5, 28 17 C28 22.5, 21.5 23.5, 21.5 28.5"
+      fill="none"
+      stroke={color}
+      strokeWidth="5.5"
+      strokeLinecap="round"
+    />
+    <circle cx="21.5" cy="37.5" r="4.8" fill={color} stroke="#0f172a" strokeWidth="2.2" />
+  </svg>
+);
+
+export const IncomeTaxDiamondSVG: React.FC<{ size?: number; className?: string }> = ({
+  size,
+  className = '',
+}) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 44 44"
+    className={className}
+    aria-label="Income Tax"
+  >
+    <polygon
+      points="22,4 40,22 22,40 4,22"
+      fill="#fef08a"
+      stroke="#0f172a"
+      strokeWidth="2.6"
+      strokeLinejoin="round"
+    />
+    <polygon
+      points="22,10 34,22 22,34 10,22"
+      fill="#f59e0b"
+      stroke="#0f172a"
+      strokeWidth="1.6"
+    />
+    <text x="22" y="26" textAnchor="middle" fontSize="13" fontWeight="900" fill="#0f172a">
+      $
+    </text>
   </svg>
 );
 
@@ -476,8 +645,18 @@ export const CityBackdropSVG: React.FC = () => (
 );
 
 // Animated Funny Cartoon Prisoner Behind Jail Bars (OG Monopoly Vibe)
-export const JailCartoonSVG: React.FC<{ size?: number }> = ({ size = 44 }) => (
-  <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-label="Funny prisoner behind bars">
+export const JailCartoonSVG: React.FC<{ size?: number; className?: string }> = ({
+  size,
+  className = '',
+}) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 64 64"
+    fill="none"
+    className={className}
+    aria-label="Funny prisoner behind bars"
+  >
     {/* Animated peeking cartoon prisoner */}
     <g className="jail-cartoon-bob">
       {/* Striped prisoner shirt */}
@@ -520,8 +699,18 @@ export const JailCartoonSVG: React.FC<{ size?: number }> = ({ size = 44 }) => (
 );
 
 // Classic OG Monopoly Police Officer Blowing Whistle ("GO TO JAIL")
-export const GoToJailOfficerSVG: React.FC<{ size?: number }> = ({ size = 42 }) => (
-  <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-label="Go to Jail Officer">
+export const GoToJailOfficerSVG: React.FC<{ size?: number; className?: string }> = ({
+  size,
+  className = '',
+}) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 64 64"
+    fill="none"
+    className={className}
+    aria-label="Go to Jail Officer"
+  >
     {/* Navy Uniform Shoulders */}
     <path d="M14 58 C14 44, 46 44, 46 58 Z" fill="#1d4ed8" stroke="#0f172a" strokeWidth="2.5" />
     {/* Head */}
@@ -541,8 +730,18 @@ export const GoToJailOfficerSVG: React.FC<{ size?: number }> = ({ size = 42 }) =
 );
 
 // Classic OG Monopoly Red Free Parking Coupe
-export const FreeParkingCarSVG: React.FC<{ size?: number }> = ({ size = 40 }) => (
-  <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-label="Free Parking">
+export const FreeParkingCarSVG: React.FC<{ size?: number; className?: string }> = ({
+  size,
+  className = '',
+}) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 64 64"
+    fill="none"
+    className={className}
+    aria-label="Free Parking"
+  >
     <path d="M14 34 L20 20 H44 L50 34 Z" fill="#ef4444" stroke="#0f172a" strokeWidth="2.6" strokeLinejoin="round" />
     <path d="M22 23 H42 L46 32 H18 Z" fill="#bae6fd" stroke="#0f172a" strokeWidth="2" strokeLinejoin="round" />
     <rect x="10" y="33" width="44" height="14" rx="5" fill="#dc2626" stroke="#0f172a" strokeWidth="2.6" />
@@ -554,10 +753,21 @@ export const FreeParkingCarSVG: React.FC<{ size?: number }> = ({ size = 40 }) =>
 );
 
 // Classic OG Monopoly Luxury Tax Diamond Ring
-export const LuxuryTaxRingSVG: React.FC<{ size?: number }> = ({ size = 28 }) => (
-  <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-label="Luxury Tax">
-    <circle cx="24" cy="30" r="12" stroke="#facc15" strokeWidth="4.5" />
-    <circle cx="24" cy="30" r="12" stroke="#0f172a" strokeWidth="1.5" />
-    <polygon points="24,6 32,14 24,20 16,14" fill="#38bdf8" stroke="#0f172a" strokeWidth="2" strokeLinejoin="round" />
+export const LuxuryTaxRingSVG: React.FC<{ size?: number; className?: string }> = ({
+  size,
+  className = '',
+}) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 48 48"
+    fill="none"
+    className={className}
+    aria-label="Luxury Tax"
+  >
+    <circle cx="24" cy="30" r="12.5" stroke="#facc15" strokeWidth="5.2" />
+    <circle cx="24" cy="30" r="12.5" stroke="#0f172a" strokeWidth="1.8" />
+    <polygon points="24,5 33,14 24,20.5 15,14" fill="#38bdf8" stroke="#0f172a" strokeWidth="2.2" strokeLinejoin="round" />
+    <line x1="24" y1="5" x2="24" y2="20" stroke="#e0f2fe" strokeWidth="1.2" />
   </svg>
 );
