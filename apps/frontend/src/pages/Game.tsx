@@ -122,13 +122,12 @@ const TurnCountdownPill: React.FC<{
 
   return (
     <span
-      className={`px-2 py-0.5 rounded-full text-[10px] font-black border border-white/40 ${
-        sec <= 7
-          ? 'bg-rose-600 text-white animate-pulse'
-          : variant === 'classic'
-            ? 'bg-slate-950/60 text-amber-300'
-            : 'bg-amber-300 text-slate-950'
-      }`}
+      className={`px-2 py-0.5 rounded-full text-[10px] font-black border border-white/40 ${sec <= 7
+        ? 'bg-rose-600 text-white animate-pulse'
+        : variant === 'classic'
+          ? 'bg-slate-950/60 text-amber-300'
+          : 'bg-amber-300 text-slate-950'
+        }`}
     >
       {sec}s
     </span>
@@ -481,23 +480,28 @@ export function Game() {
         });
         setBoardNotification({
           id: `rent-${rentEv.id}`,
-          tone: 'chance',
-          text: `${rentEv.visitorName} visited ${rentEv.propertyName} — ${owner?.name ?? 'Owner'} collects $${rentEv.amount} rent!`,
+          tone: owner?.isAI ? 'tax' : 'chance',
+          text: owner?.isAI
+            ? `${rentEv.visitorName} paid ${formatMoney(rentEv.amount)} rent on ${rentEv.propertyName} to ${owner.name}`
+            : `${rentEv.visitorName} visited ${rentEv.propertyName} — ${owner?.name ?? 'Owner'} collects ${formatMoney(rentEv.amount)} rent!`,
         });
-        playCashChimeSound(muted);
+        if (owner?.isAI) {
+          playTaxSound(mutedRef.current);
+        } else {
+          playCashChimeSound(mutedRef.current);
+        }
       }, waitMs)
     );
 
     if (owner?.isAI) {
       rentTimersRef.current.push(
         setTimeout(() => {
-          playCashChimeSound(muted);
           setRentPopPlayerId(owner.id);
           setTimeout(() => setRentPopPlayerId((curr) => (curr === owner.id ? null : curr)), 950);
           setBoardNotification({
             id: `rent-collected-${rentEv.id}`,
-            tone: 'chance',
-            text: `${owner.name} collected $${rentEv.amount} rent from ${rentEv.visitorName}!`,
+            tone: 'tax',
+            text: `${owner.name} collected ${formatMoney(rentEv.amount)} rent from ${rentEv.visitorName}!`,
           });
           setActiveRentAlert((prev) => (prev && prev.id === rentEv.id ? null : prev));
         }, waitMs + 2200)
@@ -522,7 +526,7 @@ export function Game() {
         setActiveRentAlert((prev) => (prev && prev.id === rentEv.id ? null : prev));
       }, waitMs + 16000)
     );
-  }, [gameState?.lastRentEvent?.id, muted]);
+  }, [gameState?.lastRentEvent?.id]);
 
   const activeRentOwner = activeRentAlert
     ? gameState?.players.find((p) => p.id === activeRentAlert.ownerId)
@@ -532,7 +536,7 @@ export function Game() {
     !activeRentAlert.ownerIsAI &&
     (roomCode
       ? !activeRentOwner?.clientId || activeRentOwner.clientId === TAB_CLIENT_ID
-      : currentPlayer && currentPlayer.id === activeRentAlert.ownerId)
+      : true)
   );
 
   const handleCollectRent = () => {
@@ -570,7 +574,7 @@ export function Game() {
   const canRollNow = possibleActions.includes('rollDice');
   const canEndTurnNow = possibleActions.includes('endTurn');
   const turnTimerKey = `${gameState?.turn ?? 0}-${gameState?.currentPlayerIndex ?? 0}-${gameState?.phase ?? 'init'}-${isAuctionPhase ? 'auc' : 'turn'}-${canRollNow ? 'r' : 'n'}-${canEndTurnNow ? 'e' : 'w'}`;
-  const turnTimerExpireRef = useRef<() => void>(() => {});
+  const turnTimerExpireRef = useRef<() => void>(() => { });
   turnTimerExpireRef.current = () => {
     if (!gameState || isPawnMoving) return;
     if (isAuctionPhase) {
@@ -617,7 +621,7 @@ export function Game() {
     return () => clearTimeout(timeoutId);
   }, [turnTimerKey, isPawnMoving, gameState?.phase]);
 
-  // Detect +$200 or cash gain for floating effect + chime
+  // Detect cash gain or deduction with explicit player names so rent payments never look like gains
   useEffect(() => {
     if (!gameState) return;
     const prevMap = prevMoneyMapRef.current;
@@ -627,11 +631,15 @@ export function Game() {
       gameState.players.find((p) => !p.isAI)?.id;
     for (const p of gameState.players) {
       const prev = prevMap[p.id];
-      if (prev !== undefined && p.money > prev) {
+      if (prev !== undefined && p.money !== prev) {
         const diff = p.money - prev;
-        newEvents.push({ id: `${p.id}-${Date.now()}`, text: `+${formatMoney(diff)}` });
-        if (p.id === localOwnerId) {
-          playCashChimeSound(muted);
+        const sign = diff > 0 ? '+' : '-';
+        newEvents.push({
+          id: `${p.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          text: `${p.name} ${sign}${formatMoney(Math.abs(diff))}`,
+        });
+        if (diff > 0 && p.id === localOwnerId) {
+          playCashChimeSound(mutedRef.current);
         }
       }
       prevMap[p.id] = p.money;
@@ -645,7 +653,7 @@ export function Game() {
       }, 1300);
       return () => clearTimeout(timer);
     }
-  }, [gameState?.players, muted]);
+  }, [gameState?.players]);
 
   // Clean up pawn, chance, and rent timers only on unmount so mid-turn state updates never cancel them
   useEffect(() => {
@@ -860,8 +868,8 @@ export function Game() {
       const activeP = gameState.players[gameState.currentPlayerIndex];
       const isActiveLocalHuman = Boolean(
         activeP &&
-          !activeP.isAI &&
-          (!roomCode || !activeP.clientId || activeP.clientId === TAB_CLIENT_ID)
+        !activeP.isAI &&
+        (!roomCode || !activeP.clientId || activeP.clientId === TAB_CLIENT_ID)
       );
       if (isActiveLocalHuman) {
         playTurnStartSound(muted);
@@ -1057,24 +1065,24 @@ export function Game() {
   );
 
   const humanPlayers = gameState ? gameState.players.filter((p) => !p.isAI) : [];
-  const viewerCandidate = gameState
+  const localViewerPlayer = gameState
     ? gameState.players.find((p) => p.clientId === TAB_CLIENT_ID) ??
-      (currentPlayer && !currentPlayer.isAI
-        ? currentPlayer
-        : humanPlayers[0] ?? currentPlayer)
+    (currentPlayer && !currentPlayer.isAI
+      ? currentPlayer
+      : humanPlayers[0] ?? currentPlayer)
     : undefined;
 
   const myPurchasedProps = useMemo(() => {
-    if (!gameState || !viewerCandidate) return [];
+    if (!gameState || !localViewerPlayer) return [];
     return gameState.board
-      .filter((p) => p.ownerId === viewerCandidate.id)
+      .filter((p) => p.ownerId === localViewerPlayer.id)
       .sort((a, b) => {
         const ga = a.group ? (GROUP_ORDER[a.group] ?? 99) : 99;
         const gb = b.group ? (GROUP_ORDER[b.group] ?? 99) : 99;
         if (ga !== gb) return ga - gb;
         return a.boardPosition - b.boardPosition;
       });
-  }, [gameState, viewerCandidate?.id]);
+  }, [gameState, localViewerPlayer?.id]);
 
   const handleSendEmote = (emoji: string) => {
     if (!gameState) return;
@@ -1241,21 +1249,21 @@ export function Game() {
           activeAuction ??
           gameState.activeAuction ??
           (currentSpace &&
-          !currentSpace.ownerId &&
-          (currentSpace.type === 'street' ||
-            currentSpace.type === 'railroad' ||
-            currentSpace.type === 'utility')
+            !currentSpace.ownerId &&
+            (currentSpace.type === 'street' ||
+              currentSpace.type === 'railroad' ||
+              currentSpace.type === 'utility')
             ? {
-                id: `buy-${currentSpace.id}`,
-                propertyId: currentSpace.id,
-                currentBid: 0,
-                currentBidderId: null,
-                isOpenBidding: false,
-                bidders: gameState.players.filter((p) => !p.isBankrupt).map((p) => p.id),
-                startedAt: Date.now(),
-                endsAt: Date.now() + 25000,
-                status: 'active' as const,
-              }
+              id: `buy-${currentSpace.id}`,
+              propertyId: currentSpace.id,
+              currentBid: 0,
+              currentBidderId: null,
+              isOpenBidding: false,
+              bidders: gameState.players.filter((p) => !p.isBankrupt).map((p) => p.id),
+              startedAt: Date.now(),
+              endsAt: Date.now() + 25000,
+              status: 'active' as const,
+            }
             : null);
         if (targetAuction && (targetAuction.isOpenBidding || (targetAuction.currentBid ?? 0) > 0 || isMyTurn)) {
           setIsPawnMoving(false);
@@ -1306,16 +1314,16 @@ export function Game() {
           ? gameState.activeAuction
           : possibleActions.includes('buyProperty') && currentSpace?.id === property.id
             ? {
-                id: `buy-${property.id}`,
-                propertyId: property.id,
-                currentBid: 0,
-                currentBidderId: null,
-                isOpenBidding: false,
-                bidders: gameState.players.filter((p) => !p.isBankrupt).map((p) => p.id),
-                startedAt: Date.now(),
-                endsAt: Date.now() + 25000,
-                status: 'active' as const,
-              }
+              id: `buy-${property.id}`,
+              propertyId: property.id,
+              currentBid: 0,
+              currentBidderId: null,
+              isOpenBidding: false,
+              bidders: gameState.players.filter((p) => !p.isBankrupt).map((p) => p.id),
+              startedAt: Date.now(),
+              endsAt: Date.now() + 25000,
+              status: 'active' as const,
+            }
             : null;
     const isOpenAuctionMatch = Boolean(
       matchingAuction && (matchingAuction.isOpenBidding || matchingAuction.currentBid > 0 || isMyTurn)
@@ -1332,8 +1340,7 @@ export function Game() {
   const currentSpace = gameState.board.find(
     (p) => p.boardPosition === currentPlayer.position
   );
-  const localViewerPlayer = viewerCandidate ?? currentPlayer;
-  const viewerPlayer = localViewerPlayer;
+  const viewerPlayer = localViewerPlayer ?? currentPlayer;
   const getGroupProgress = (prop: (typeof myPurchasedProps)[number]) => {
     if (!prop.group) return { owned: 1, total: 1, fullSet: false };
     const groupProps = gameState.board.filter((p) => p.group === prop.group);
@@ -1403,9 +1410,8 @@ export function Game() {
               ? `inset 0 1px 0 rgba(255,255,255,0.4), 0 8px 22px ${hexToRgba(player.color, 0.35)}`
               : 'inset 0 1px 0 rgba(255,255,255,0.22), 0 6px 14px rgba(0,0,0,0.28)',
           }}
-          className={`gs-player-card relative overflow-hidden flex flex-col gap-1.5 pl-2.5 pr-3 py-2 rounded-2xl border-2 transition-colors ${
-            player.isBankrupt ? 'opacity-45 grayscale' : ''
-          }`}
+          className={`gs-player-card relative overflow-hidden flex flex-col gap-1.5 pl-2.5 pr-3 py-2 rounded-2xl border-2 transition-colors ${player.isBankrupt ? 'opacity-45 grayscale' : ''
+            }`}
         >
           <div
             className="absolute left-0 top-0 bottom-0 w-1.5"
@@ -1676,11 +1682,10 @@ export function Game() {
                   <button
                     type="button"
                     onClick={() => setFeedTab('feed')}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold transition-colors ${
-                      feedTab === 'feed'
-                        ? 'bg-amber-400 text-slate-950 shadow-sm'
-                        : 'text-slate-200 hover:text-white'
-                    }`}
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold transition-colors ${feedTab === 'feed'
+                      ? 'bg-amber-400 text-slate-950 shadow-sm'
+                      : 'text-slate-200 hover:text-white'
+                      }`}
                   >
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                     Live Feed
@@ -1691,11 +1696,10 @@ export function Game() {
                       setFeedTab('chat');
                       setUnreadChatCount(0);
                     }}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold transition-colors ${
-                      feedTab === 'chat'
-                        ? 'bg-sky-400 text-slate-950 shadow-sm'
-                        : 'text-slate-200 hover:text-white'
-                    }`}
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold transition-colors ${feedTab === 'chat'
+                      ? 'bg-sky-400 text-slate-950 shadow-sm'
+                      : 'text-slate-200 hover:text-white'
+                      }`}
                   >
                     <MessageCircle className="w-3 h-3" />
                     Chat
@@ -2058,7 +2062,7 @@ export function Game() {
                       setShowTradeModal(true);
                     } else {
                       const firstOpponent = gameState.players.find(
-                        (p) => p.id !== localViewerPlayer.id && !p.isBankrupt
+                        (p) => p.id !== viewerPlayer.id && !p.isBankrupt
                       );
                       if (firstOpponent) setTradeTargetId(firstOpponent.id);
                       setTradeModalTab('propose');
@@ -2384,11 +2388,10 @@ export function Game() {
           <button
             type="button"
             onClick={() => setShowEmoteBar((v) => !v)}
-            className={`px-3 py-1.5 rounded-full border text-xs font-extrabold flex items-center justify-center gap-1 transition-colors ${
-              showEmoteBar
-                ? 'bg-amber-400 border-white text-slate-950'
-                : 'bg-white/15 border-white/30 text-amber-200'
-            }`}
+            className={`px-3 py-1.5 rounded-full border text-xs font-extrabold flex items-center justify-center gap-1 transition-colors ${showEmoteBar
+              ? 'bg-amber-400 border-white text-slate-950'
+              : 'bg-white/15 border-white/30 text-amber-200'
+              }`}
             aria-label="Send emote"
           >
             <Smile className="w-3.5 h-3.5" />
@@ -2410,7 +2413,7 @@ export function Game() {
                 setShowTradeModal(true);
               } else {
                 const firstOpponent = gameState.players.find(
-                  (p) => p.id !== localViewerPlayer.id && !p.isBankrupt
+                  (p) => p.id !== viewerPlayer.id && !p.isBankrupt
                 );
                 if (firstOpponent) setTradeTargetId(firstOpponent.id);
                 setTradeModalTab('propose');
@@ -2441,129 +2444,129 @@ export function Game() {
           size="lg"
           title="Build & Manage Properties"
         >
-            <div className="space-y-3">
-              <div className="flex items-center justify-between px-3 py-2 rounded-2xl bg-white/5 border border-white/15">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                  Available Cash
-                </span>
-                <span className="text-base font-black text-emerald-400">
-                  {formatMoney(currentPlayer.money)}
-                </span>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between px-3 py-2 rounded-2xl bg-white/5 border border-white/15">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                Available Cash
+              </span>
+              <span className="text-base font-black text-emerald-400">
+                {formatMoney(currentPlayer.money)}
+              </span>
+            </div>
+
+            {myPurchasedProps.length === 0 ? (
+              <div className="rounded-2xl bg-white/5 border border-white/10 p-6 text-center">
+                <p className="text-sm font-semibold text-slate-300">
+                  You don&apos;t own any properties yet.
+                </p>
+                <p className="text-xs text-slate-400 mt-1">
+                  Roll the dice and buy properties on the board to build houses and hotels!
+                </p>
               </div>
-
-              {myPurchasedProps.length === 0 ? (
-                <div className="rounded-2xl bg-white/5 border border-white/10 p-6 text-center">
-                  <p className="text-sm font-semibold text-slate-300">
-                    You don&apos;t own any properties yet.
-                  </p>
-                  <p className="text-xs text-slate-400 mt-1">
-                    Roll the dice and buy properties on the board to build houses and hotels!
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-                  {myPurchasedProps.map((prop) => {
-                    const barColor = prop.group ? GROUP_BADGE_COLORS[prop.group] : '#475569';
-                    const useDarkText = prop.group ? GROUP_LIGHT_TEXT_SETS.has(prop.group) : false;
-                    const isStreet = prop.houseCost > 0;
-                    const { owned, total, fullSet } = getGroupProgress(prop);
-                    return (
-                      <div
-                        key={prop.id}
-                        style={{ backgroundColor: barColor }}
-                        className={`relative overflow-hidden flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl border-2 border-white/45 shadow-md ${useDarkText ? 'text-slate-950' : 'text-white'
-                          } ${prop.isMortgaged ? 'opacity-70 grayscale' : ''}`}
-                      >
-                        <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent" />
-                        <div className="relative z-10 flex items-center gap-2.5 min-w-0">
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <p className="font-['Lilita_One',sans-serif] text-base tracking-wide truncate drop-shadow-sm">
-                                {prop.name}
-                              </p>
-                              {isStreet && prop.houses > 0 && (
-                                <span className="inline-flex items-center gap-0.5 flex-shrink-0">
-                                  {prop.houses === 5 ? (
-                                    <MiniHotel3D size={15} />
-                                  ) : (
-                                    Array.from({ length: prop.houses }, (_, idx) => (
-                                      <MiniHouse3D key={idx} size={13} />
-                                    ))
-                                  )}
-                                </span>
-                              )}
-                            </div>
-                            <p className={`text-xs font-bold ${useDarkText ? 'text-slate-900/85' : 'text-white/90'}`}>
-                              {prop.isMortgaged
-                                ? 'Mortgaged'
-                                : isStreet
-                                  ? `${prop.houses === 5 ? 'Hotel' : `${prop.houses} Houses`} • Set ${owned}/${total}${fullSet ? ' ✓' : ''} • Build ${formatMoney(prop.houseCost)}`
-                                  : `${formatMoney(prop.price)} • Set ${owned}/${total}`}
+            ) : (
+              <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+                {myPurchasedProps.map((prop) => {
+                  const barColor = prop.group ? GROUP_BADGE_COLORS[prop.group] : '#475569';
+                  const useDarkText = prop.group ? GROUP_LIGHT_TEXT_SETS.has(prop.group) : false;
+                  const isStreet = prop.houseCost > 0;
+                  const { owned, total, fullSet } = getGroupProgress(prop);
+                  return (
+                    <div
+                      key={prop.id}
+                      style={{ backgroundColor: barColor }}
+                      className={`relative overflow-hidden flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl border-2 border-white/45 shadow-md ${useDarkText ? 'text-slate-950' : 'text-white'
+                        } ${prop.isMortgaged ? 'opacity-70 grayscale' : ''}`}
+                    >
+                      <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent" />
+                      <div className="relative z-10 flex items-center gap-2.5 min-w-0">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <p className="font-['Lilita_One',sans-serif] text-base tracking-wide truncate drop-shadow-sm">
+                              {prop.name}
                             </p>
+                            {isStreet && prop.houses > 0 && (
+                              <span className="inline-flex items-center gap-0.5 flex-shrink-0">
+                                {prop.houses === 5 ? (
+                                  <MiniHotel3D size={15} />
+                                ) : (
+                                  Array.from({ length: prop.houses }, (_, idx) => (
+                                    <MiniHouse3D key={idx} size={13} />
+                                  ))
+                                )}
+                              </span>
+                            )}
                           </div>
-                        </div>
-
-                        <div className="relative z-10 flex items-center gap-1.5">
-                          {isStreet && !prop.isMortgaged && prop.houses < 5 && (
-                            <button
-                              type="button"
-                              disabled={!fullSet}
-                              title={
-                                fullSet
-                                  ? 'Build House / Hotel'
-                                  : `Need all ${total} cards in this color set (${owned}/${total} owned)`
-                              }
-                              onClick={() => {
-                                playBuildHouseSound(muted);
-                                buildHouse(prop.id);
-                              }}
-                              className={`px-3 py-1.5 rounded-full border border-white/40 text-white text-xs font-extrabold flex items-center gap-1 shadow ${fullSet
-                                ? 'bg-gradient-to-b from-emerald-400 to-emerald-600'
-                                : 'bg-slate-600/70 opacity-45 grayscale cursor-not-allowed'
-                                }`}
-                            >
-                              <Plus className="w-3.5 h-3.5" />
-                              {fullSet ? 'Build' : `Need ${total - owned}`}
-                            </button>
-                          )}
-                          {isStreet && prop.houses > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                playMortgageSound(muted);
-                                sellHouse(prop.id);
-                              }}
-                              className="px-3 py-1.5 rounded-full bg-white/15 border border-white/30 text-white text-xs font-bold flex items-center gap-1"
-                            >
-                              <Minus className="w-3.5 h-3.5" />
-                              Sell
-                            </button>
-                          )}
-                          {prop.houses === 0 && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                playMortgageSound(muted);
-                                if (prop.isMortgaged) {
-                                  unmortgageProperty(prop.id);
-                                } else {
-                                  mortgageProperty(prop.id);
-                                }
-                              }}
-                              className={`px-3 py-1.5 rounded-full border border-white/35 text-xs font-extrabold ${prop.isMortgaged
-                                ? 'bg-sky-500/80 text-white'
-                                : 'bg-rose-500/80 text-white'
-                                }`}
-                            >
-                              {prop.isMortgaged ? 'Unmortgage' : 'Mortgage'}
-                            </button>
-                          )}
+                          <p className={`text-xs font-bold ${useDarkText ? 'text-slate-900/85' : 'text-white/90'}`}>
+                            {prop.isMortgaged
+                              ? 'Mortgaged'
+                              : isStreet
+                                ? `${prop.houses === 5 ? 'Hotel' : `${prop.houses} Houses`} • Set ${owned}/${total}${fullSet ? ' ✓' : ''} • Build ${formatMoney(prop.houseCost)}`
+                                : `${formatMoney(prop.price)} • Set ${owned}/${total}`}
+                          </p>
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
-              )}
+
+                      <div className="relative z-10 flex items-center gap-1.5">
+                        {isStreet && !prop.isMortgaged && prop.houses < 5 && (
+                          <button
+                            type="button"
+                            disabled={!fullSet}
+                            title={
+                              fullSet
+                                ? 'Build House / Hotel'
+                                : `Need all ${total} cards in this color set (${owned}/${total} owned)`
+                            }
+                            onClick={() => {
+                              playBuildHouseSound(muted);
+                              buildHouse(prop.id);
+                            }}
+                            className={`px-3 py-1.5 rounded-full border border-white/40 text-white text-xs font-extrabold flex items-center gap-1 shadow ${fullSet
+                              ? 'bg-gradient-to-b from-emerald-400 to-emerald-600'
+                              : 'bg-slate-600/70 opacity-45 grayscale cursor-not-allowed'
+                              }`}
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            {fullSet ? 'Build' : `Need ${total - owned}`}
+                          </button>
+                        )}
+                        {isStreet && prop.houses > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playMortgageSound(muted);
+                              sellHouse(prop.id);
+                            }}
+                            className="px-3 py-1.5 rounded-full bg-white/15 border border-white/30 text-white text-xs font-bold flex items-center gap-1"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                            Sell
+                          </button>
+                        )}
+                        {prop.houses === 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playMortgageSound(muted);
+                              if (prop.isMortgaged) {
+                                unmortgageProperty(prop.id);
+                              } else {
+                                mortgageProperty(prop.id);
+                              }
+                            }}
+                            className={`px-3 py-1.5 rounded-full border border-white/35 text-xs font-extrabold ${prop.isMortgaged
+                              ? 'bg-sky-500/80 text-white'
+                              : 'bg-rose-500/80 text-white'
+                              }`}
+                          >
+                            {prop.isMortgaged ? 'Unmortgage' : 'Mortgage'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </Modal>
       )}
@@ -2573,7 +2576,7 @@ export function Game() {
         open={showProposeTrade || showTradeModal}
         initialTab={tradeModalTab}
         gameState={gameState}
-        localPlayer={localViewerPlayer}
+        localPlayer={viewerPlayer}
         activeTrade={activeTrade}
         tradeTargetId={tradeTargetId}
         offerCash={offerCash}
@@ -2604,13 +2607,13 @@ export function Game() {
         }}
         onSubmitPropose={async () => {
           const opponents = gameState.players.filter(
-            (p) => p.id !== localViewerPlayer.id && !p.isBankrupt
+            (p) => p.id !== viewerPlayer.id && !p.isBankrupt
           );
           const target = opponents.find((p) => p.id === tradeTargetId) || opponents[0];
-          if (!target || target.id === localViewerPlayer.id) return;
+          if (!target || target.id === viewerPlayer.id) return;
           await proposeTrade(
             {
-              fromPlayerId: localViewerPlayer.id,
+              fromPlayerId: viewerPlayer.id,
               toPlayerId: target.id,
               offeredMoney: Math.max(0, Number(offerCash) || 0),
               requestedMoney: Math.max(0, Number(requestCash) || 0),
@@ -2619,7 +2622,7 @@ export function Game() {
               offeredGetOutOfJailFree: 0,
               requestedGetOutOfJailFree: 0,
             },
-            localViewerPlayer.id
+            viewerPlayer.id
           );
           setShowProposeTrade(false);
           setOfferCash('0');
@@ -2646,7 +2649,7 @@ export function Game() {
         open={Boolean(showAuctionModal && !isPawnMoving)}
         gameState={gameState}
         currentPlayer={currentPlayer}
-        localPlayerId={localViewerPlayer.id}
+        localPlayerId={viewerPlayer.id}
         activeAuction={activeAuction}
         auctionOpenBidding={auctionOpenBidding}
         auctionPassedPlayerIds={auctionPassedPlayerIds}
@@ -2671,26 +2674,26 @@ export function Game() {
           size="md"
           title="Match Complete!"
         >
-            <div className="space-y-4 text-center py-2">
-              <p className="font-['Lilita_One',sans-serif] text-3xl text-amber-300">
-                {gameState.players.find((p) => p.id === gameState.winnerId)?.name ??
-                  'Winner'}{' '}
-                WINS!
-              </p>
-              <p className="text-sm text-slate-200">
-                Last solvent mogul standing on GREEDSTREET.
-              </p>
-              <div className="flex justify-center gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigate('/play');
-                  }}
-                  className="px-6 py-2.5 rounded-full bg-gradient-to-r from-emerald-400 to-green-500 text-slate-950 font-['Fredoka',sans-serif] font-bold text-sm border-2 border-slate-950 border-b-4 shadow-xl"
-                >
-                  Play New Match
-                </button>
-              </div>
+          <div className="space-y-4 text-center py-2">
+            <p className="font-['Lilita_One',sans-serif] text-3xl text-amber-300">
+              {gameState.players.find((p) => p.id === gameState.winnerId)?.name ??
+                'Winner'}{' '}
+              WINS!
+            </p>
+            <p className="text-sm text-slate-200">
+              Last solvent mogul standing on GREEDSTREET.
+            </p>
+            <div className="flex justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  navigate('/play');
+                }}
+                className="px-6 py-2.5 rounded-full bg-gradient-to-r from-emerald-400 to-green-500 text-slate-950 font-['Fredoka',sans-serif] font-bold text-sm border-2 border-slate-950 border-b-4 shadow-xl"
+              >
+                Play New Match
+              </button>
+            </div>
           </div>
         </Modal>
       )}
@@ -2703,134 +2706,134 @@ export function Game() {
           size="lg"
           title="Theme & Board Studio"
         >
-            <div className="space-y-4">
-              {/* Top Description Banner */}
-              <div className="rounded-2xl bg-emerald-500/20 border border-emerald-300/45 px-4 py-2.5 text-xs text-emerald-50 leading-relaxed">
-                <span className="font-['Fredoka',sans-serif] font-bold text-emerald-200">
-                  Customize Your Table:
-                </span>{' '}
-                Pick a <strong>HUD UI Profile</strong> for your player cards, live feed &amp; owned deeds, and choose a <strong>Mint / Glass / Vertical Landmark Board Theme</strong> below — changes apply live and save automatically.
-              </div>
+          <div className="space-y-4">
+            {/* Top Description Banner */}
+            <div className="rounded-2xl bg-emerald-500/20 border border-emerald-300/45 px-4 py-2.5 text-xs text-emerald-50 leading-relaxed">
+              <span className="font-['Fredoka',sans-serif] font-bold text-emerald-200">
+                Customize Your Table:
+              </span>{' '}
+              Pick a <strong>HUD UI Profile</strong> for your player cards, live feed &amp; owned deeds, and choose a <strong>Mint / Glass / Vertical Landmark Board Theme</strong> below — changes apply live and save automatically.
+            </div>
 
-              <div>
-                <h4 className="font-['Lilita_One',sans-serif] text-sm tracking-wider uppercase text-amber-300 mb-2">
-                  HUD UI Profiles (6 Styles)
-                </h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                  {[
-                    {
-                      id: 'monopoly-modern' as const,
-                      title: 'Monopoly Luxe',
-                      desc: 'Title-Deed Owned Cards, cash-bill badges & live ticker',
-                    },
-                    {
-                      id: 'royal-gold' as const,
-                      title: 'Royal Gold',
-                      desc: 'VIP gold-trimmed player cards & warm luxury badges',
-                    },
-                    {
-                      id: 'cyber-neon' as const,
-                      title: 'Cyber Neon',
-                      desc: 'Smoked slate HUD with glowing cyan & neon accents',
-                    },
-                    {
-                      id: 'emerald-mint' as const,
-                      title: 'Emerald Mint',
-                      desc: 'Fresh mint-emerald frosted glass cards & ticker',
-                    },
-                    {
-                      id: 'cherry-pop' as const,
-                      title: 'Cherry Pop 90s',
-                      desc: 'Vibrant magenta-berry arcade cards & pop highlights',
-                    },
-                    {
-                      id: 'classic' as const,
-                      title: 'Retro Tabletop',
-                      desc: 'Classic 90s full-color player & owned property cards',
-                    },
-                  ].map((prof) => {
-                    const selected = uiProfile === prof.id;
-                    return (
-                      <button
-                        key={prof.id}
-                        type="button"
-                        onClick={() => selectUiProfile(prof.id)}
-                        className={`p-2.5 rounded-2xl text-left border-2 transition-all ${selected
-                          ? 'bg-emerald-500/25 border-amber-300 shadow-lg'
-                          : 'bg-white/10 border-white/25 hover:bg-white/15'
-                          }`}
-                      >
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="font-['Fredoka',sans-serif] font-bold text-white text-xs flex items-center gap-1.5">
-                            {prof.title}
-                            {prof.id === 'classic' && (
-                              <span className="px-1.5 py-0.2 rounded-full bg-white/15 text-slate-200 text-[9px] font-bold">
-                                Default
-                              </span>
-                            )}
-                          </span>
-                          {selected && (
-                            <span className="px-1.5 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[9px] font-black">
-                              ON
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-slate-200 mt-1 leading-snug">{prof.desc}</p>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Whole Mint-Colored Board Themes Section */}
-              <div className="rounded-3xl bg-gradient-to-br from-emerald-900/55 via-teal-900/50 to-emerald-950/65 border-2 border-emerald-300/50 p-3.5 shadow-[inset_0_1px_0_rgba(167,243,208,0.45)]">
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-                  <h4 className="font-['Lilita_One',sans-serif] text-sm tracking-wider uppercase text-emerald-200">
-                    Mint Board Theme Gallery (Classic, Glass, Pastel &amp; Animated)
-                  </h4>
-                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-300 text-emerald-950 text-[10px] font-black">
-                    {BOARD_THEMES.length} THEMES
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                  {BOARD_THEMES.map((theme) => {
-                    const active = boardTheme === theme.id;
-                    return (
-                      <button
-                        key={theme.id}
-                        type="button"
-                        onClick={() => selectBoardTheme(theme.id)}
-                        className={`p-3 rounded-2xl text-left border-2 transition-all flex flex-col gap-2 ${active
-                          ? 'bg-emerald-400/30 border-emerald-200 ring-2 ring-amber-300 shadow-lg scale-[1.01]'
-                          : 'bg-emerald-500/15 border-emerald-300/35 hover:bg-emerald-400/25'
-                          }`}
-                      >
-                        <div
-                          className="w-full h-9 rounded-xl border border-emerald-100/50 shadow-inner relative"
-                          style={{ background: theme.swatch }}
-                        >
-                          {theme.id === 'mint-classic' && (
-                            <span className="absolute top-1 right-1.5 px-1.5 py-0.2 rounded-full bg-slate-950/75 text-emerald-200 text-[9px] font-bold">
+            <div>
+              <h4 className="font-['Lilita_One',sans-serif] text-sm tracking-wider uppercase text-amber-300 mb-2">
+                HUD UI Profiles (6 Styles)
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {[
+                  {
+                    id: 'monopoly-modern' as const,
+                    title: 'Monopoly Luxe',
+                    desc: 'Title-Deed Owned Cards, cash-bill badges & live ticker',
+                  },
+                  {
+                    id: 'royal-gold' as const,
+                    title: 'Royal Gold',
+                    desc: 'VIP gold-trimmed player cards & warm luxury badges',
+                  },
+                  {
+                    id: 'cyber-neon' as const,
+                    title: 'Cyber Neon',
+                    desc: 'Smoked slate HUD with glowing cyan & neon accents',
+                  },
+                  {
+                    id: 'emerald-mint' as const,
+                    title: 'Emerald Mint',
+                    desc: 'Fresh mint-emerald frosted glass cards & ticker',
+                  },
+                  {
+                    id: 'cherry-pop' as const,
+                    title: 'Cherry Pop 90s',
+                    desc: 'Vibrant magenta-berry arcade cards & pop highlights',
+                  },
+                  {
+                    id: 'classic' as const,
+                    title: 'Retro Tabletop',
+                    desc: 'Classic 90s full-color player & owned property cards',
+                  },
+                ].map((prof) => {
+                  const selected = uiProfile === prof.id;
+                  return (
+                    <button
+                      key={prof.id}
+                      type="button"
+                      onClick={() => selectUiProfile(prof.id)}
+                      className={`p-2.5 rounded-2xl text-left border-2 transition-all ${selected
+                        ? 'bg-emerald-500/25 border-amber-300 shadow-lg'
+                        : 'bg-white/10 border-white/25 hover:bg-white/15'
+                        }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-['Fredoka',sans-serif] font-bold text-white text-xs flex items-center gap-1.5">
+                          {prof.title}
+                          {prof.id === 'classic' && (
+                            <span className="px-1.5 py-0.2 rounded-full bg-white/15 text-slate-200 text-[9px] font-bold">
                               Default
                             </span>
                           )}
-                        </div>
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="font-['Fredoka',sans-serif] font-bold text-emerald-50 text-xs truncate">
-                            {theme.name}
+                        </span>
+                        {selected && (
+                          <span className="px-1.5 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[9px] font-black">
+                            ON
                           </span>
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-950/75 border border-emerald-300/40 text-emerald-200 text-[9px] font-extrabold uppercase">
-                            {theme.tag}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-emerald-100/90 leading-snug">
-                          {theme.description}
-                        </p>
-                      </button>
-                    );
-                  })}
-                </div>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-200 mt-1 leading-snug">{prof.desc}</p>
+                    </button>
+                  );
+                })}
               </div>
+            </div>
+
+            {/* Whole Mint-Colored Board Themes Section */}
+            <div className="rounded-3xl bg-gradient-to-br from-emerald-900/55 via-teal-900/50 to-emerald-950/65 border-2 border-emerald-300/50 p-3.5 shadow-[inset_0_1px_0_rgba(167,243,208,0.45)]">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                <h4 className="font-['Lilita_One',sans-serif] text-sm tracking-wider uppercase text-emerald-200">
+                  Mint Board Theme Gallery (Classic, Glass, Pastel &amp; Animated)
+                </h4>
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-300 text-emerald-950 text-[10px] font-black">
+                  {BOARD_THEMES.length} THEMES
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {BOARD_THEMES.map((theme) => {
+                  const active = boardTheme === theme.id;
+                  return (
+                    <button
+                      key={theme.id}
+                      type="button"
+                      onClick={() => selectBoardTheme(theme.id)}
+                      className={`p-3 rounded-2xl text-left border-2 transition-all flex flex-col gap-2 ${active
+                        ? 'bg-emerald-400/30 border-emerald-200 ring-2 ring-amber-300 shadow-lg scale-[1.01]'
+                        : 'bg-emerald-500/15 border-emerald-300/35 hover:bg-emerald-400/25'
+                        }`}
+                    >
+                      <div
+                        className="w-full h-9 rounded-xl border border-emerald-100/50 shadow-inner relative"
+                        style={{ background: theme.swatch }}
+                      >
+                        {theme.id === 'mint-classic' && (
+                          <span className="absolute top-1 right-1.5 px-1.5 py-0.2 rounded-full bg-slate-950/75 text-emerald-200 text-[9px] font-bold">
+                            Default
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-['Fredoka',sans-serif] font-bold text-emerald-50 text-xs truncate">
+                          {theme.name}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-950/75 border border-emerald-300/40 text-emerald-200 text-[9px] font-extrabold uppercase">
+                          {theme.tag}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-emerald-100/90 leading-snug">
+                        {theme.description}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </Modal>
       )}
@@ -2846,401 +2849,399 @@ export function Game() {
           size="md"
           title="Game Settings"
         >
-            <div className="space-y-4">
-              {/* Top Quick Match Actions: Leave Game & Self Bankruptcy */}
-              <div className="rounded-2xl bg-black/25 border border-white/15 p-3 space-y-2">
-                <span className="block font-['Fredoka',sans-serif] text-[11px] font-bold text-amber-300 uppercase tracking-wider">
-                  Match Actions
-                </span>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="outline"
-                    className="flex-1 text-xs"
-                    onClick={() => {
-                      setConfirmBankrupt(false);
-                      setShowSettings(false);
-                      navigate('/play');
-                    }}
-                  >
-                    Leave Game
-                  </Button>
-                  {(() => {
-                    const selfPlayer =
-                      (roomCode
-                        ? gameState.players.find((p) => p.clientId === TAB_CLIENT_ID && !p.isBankrupt)
-                        : undefined) ||
-                      (!currentPlayer.isAI && !currentPlayer.isBankrupt
-                        ? currentPlayer
-                        : gameState.players.find((p) => !p.isAI && !p.isBankrupt));
-                    if (!selfPlayer) return null;
-                    if (!confirmBankrupt) {
-                      return (
-                        <Button
-                          variant="danger"
-                          className="flex-1 text-xs"
-                          onClick={() => setConfirmBankrupt(true)}
-                        >
-                          Declare Bankruptcy
-                        </Button>
-                      );
-                    }
+          <div className="space-y-4">
+            {/* Top Quick Match Actions: Leave Game & Self Bankruptcy */}
+            <div className="rounded-2xl bg-black/25 border border-white/15 p-3 space-y-2">
+              <span className="block font-['Fredoka',sans-serif] text-[11px] font-bold text-amber-300 uppercase tracking-wider">
+                Match Actions
+              </span>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  className="flex-1 text-xs"
+                  onClick={() => {
+                    setConfirmBankrupt(false);
+                    setShowSettings(false);
+                    navigate('/play');
+                  }}
+                >
+                  Leave Game
+                </Button>
+                {(() => {
+                  const selfPlayer =
+                    (roomCode
+                      ? gameState.players.find((p) => p.clientId === TAB_CLIENT_ID && !p.isBankrupt)
+                      : undefined) ||
+                    (!currentPlayer.isAI && !currentPlayer.isBankrupt
+                      ? currentPlayer
+                      : gameState.players.find((p) => !p.isAI && !p.isBankrupt));
+                  if (!selfPlayer) return null;
+                  if (!confirmBankrupt) {
                     return (
-                      <div className="w-full flex items-center gap-2 pt-1">
-                        <Button
-                          variant="danger"
-                          className="flex-1 text-xs"
-                          onClick={() => {
-                            setIsPawnMoving(false);
-                            setShowAuctionModal(false);
-                            setShowTradeModal(false);
-                            setShowProposeTrade(false);
-                            declareBankruptcy(selfPlayer.id);
-                            setConfirmBankrupt(false);
-                            setShowSettings(false);
-                          }}
-                        >
-                          Confirm Bankruptcy ({selfPlayer.name})
-                        </Button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmBankrupt(false)}
-                          className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-slate-200"
-                        >
-                          Cancel
-                        </button>
-                      </div>
+                      <Button
+                        variant="danger"
+                        className="flex-1 text-xs"
+                        onClick={() => setConfirmBankrupt(true)}
+                      >
+                        Declare Bankruptcy
+                      </Button>
                     );
-                  })()}
-                </div>
+                  }
+                  return (
+                    <div className="w-full flex items-center gap-2 pt-1">
+                      <Button
+                        variant="danger"
+                        className="flex-1 text-xs"
+                        onClick={() => {
+                          setIsPawnMoving(false);
+                          setShowAuctionModal(false);
+                          setShowTradeModal(false);
+                          setShowProposeTrade(false);
+                          declareBankruptcy(selfPlayer.id);
+                          setConfirmBankrupt(false);
+                          setShowSettings(false);
+                        }}
+                      >
+                        Confirm Bankruptcy ({selfPlayer.name})
+                      </Button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmBankrupt(false)}
+                        className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-slate-200"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  );
+                })()}
               </div>
+            </div>
 
-              {/* Material You Theme Mode */}
-              <div className="space-y-1.5">
-                <span className="block font-['Fredoka',sans-serif] text-xs font-bold text-slate-300 uppercase tracking-wider">
-                  Material You Theme
+            {/* Material You Theme Mode */}
+            <div className="space-y-1.5">
+              <span className="block font-['Fredoka',sans-serif] text-xs font-bold text-slate-300 uppercase tracking-wider">
+                Material You Theme
+              </span>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { id: 'dark', label: 'Dark' },
+                    { id: 'light', label: 'Light' },
+                    { id: 'amoled', label: 'AMOLED' },
+                  ] as { id: AppThemeMode; label: string }[]
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setAppTheme(m.id)}
+                    className={`py-1.5 px-2.5 rounded-full font-['Fredoka',sans-serif] text-xs font-bold border transition-all ${appTheme === m.id
+                      ? 'bg-amber-400 text-slate-950 border-amber-200 shadow'
+                      : 'bg-white/10 border-white/15 text-slate-200 hover:bg-white/20'
+                      }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Audio & SFX Tests */}
+            <div className="space-y-2 rounded-2xl bg-black/20 border border-white/15 p-3">
+              <label className="flex items-center justify-between cursor-pointer">
+                <span className="text-sm font-bold text-white">Sound Effects</span>
+                <input
+                  type="checkbox"
+                  checked={!muted}
+                  onChange={(e) => {
+                    const nextMuted = !e.target.checked;
+                    setMuted(nextMuted);
+                    localStorage.setItem('greedstreet_muted', String(nextMuted));
+                  }}
+                  className="w-4 h-4 accent-emerald-500"
+                />
+              </label>
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => playTurnStartSound(muted)}
+                  className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-lime-200"
+                >
+                  Turn SFX
+                </button>
+                <button
+                  type="button"
+                  onClick={() => playPropertyNoteSound(muted)}
+                  className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-amber-200"
+                >
+                  Note SFX
+                </button>
+                <button
+                  type="button"
+                  onClick={() => playChanceCardSound(muted)}
+                  className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-sky-200"
+                >
+                  Chance/Chest
+                </button>
+                <button
+                  type="button"
+                  onClick={() => playBuildHouseSound(muted)}
+                  className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-emerald-200"
+                >
+                  Build SFX
+                </button>
+                <button
+                  type="button"
+                  onClick={() => playAuctionBidSound(muted)}
+                  className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-orange-200"
+                >
+                  Auction SFX
+                </button>
+                <button
+                  type="button"
+                  onClick={() => playGoToJailSound(muted)}
+                  className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-rose-200"
+                >
+                  Jail SFX
+                </button>
+                <button
+                  type="button"
+                  onClick={() => playTaxSound(muted)}
+                  className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-pink-200"
+                >
+                  Tax SFX
+                </button>
+                <button
+                  type="button"
+                  onClick={() => playBankruptcySound(muted)}
+                  className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-red-200"
+                >
+                  Bankrupt
+                </button>
+                <button
+                  type="button"
+                  onClick={() => playChatMessageSound(muted)}
+                  className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-purple-200"
+                >
+                  Chat SFX
+                </button>
+              </div>
+            </div>
+
+            {/* AI Speed Selector */}
+            <div className="space-y-1.5">
+              <span className="block font-['Fredoka',sans-serif] text-xs font-bold text-slate-300 uppercase tracking-wider">
+                AI Bot Speed
+              </span>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                {(
+                  [
+                    { id: 'slowest', label: 'Slowest (Default)' },
+                    { id: 'slow', label: 'Slow' },
+                    { id: 'medium', label: 'Medium' },
+                    { id: 'fast', label: 'Fast' },
+                  ] as { id: AISpeedMode; label: string }[]
+                ).map((sp) => (
+                  <button
+                    key={sp.id}
+                    type="button"
+                    onClick={() => {
+                      setAiSpeed(sp.id);
+                      localStorage.setItem('greedstreet_ai_speed', sp.id);
+                    }}
+                    className={`py-1.5 px-2.5 rounded-full font-['Fredoka',sans-serif] text-xs font-bold border transition-all ${aiSpeed === sp.id
+                      ? 'bg-emerald-400 text-slate-950 border-emerald-200 shadow'
+                      : 'bg-white/10 border-white/15 text-slate-200 hover:bg-white/20'
+                      }`}
+                  >
+                    {sp.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Gameplay & Visual Toggles */}
+            <div className="grid sm:grid-cols-2 gap-2">
+              <label className="flex items-center justify-between bg-black/20 border border-white/15 rounded-xl px-3 py-2 cursor-pointer">
+                <span className="text-xs font-semibold text-slate-200">3D Animations</span>
+                <input
+                  type="checkbox"
+                  checked={animationsEnabled}
+                  onChange={(e) => {
+                    setAnimationsEnabled(e.target.checked);
+                    localStorage.setItem('greedstreet_animations', String(e.target.checked));
+                  }}
+                  className="w-4 h-4 accent-emerald-500"
+                />
+              </label>
+              <label className="flex items-center justify-between bg-black/20 border border-white/15 rounded-xl px-3 py-2 cursor-pointer">
+                <span className="text-xs font-semibold text-slate-200">Mobile Smooth Mode</span>
+                <input
+                  type="checkbox"
+                  checked={reduceMotion}
+                  onChange={(e) => {
+                    setReduceMotion(e.target.checked);
+                    localStorage.setItem('greedstreet_reduce_motion', String(e.target.checked));
+                  }}
+                  className="w-4 h-4 accent-emerald-500"
+                />
+              </label>
+              <label className="flex items-center justify-between bg-black/20 border border-white/15 rounded-xl px-3 py-2 cursor-pointer">
+                <span className="text-xs font-semibold text-slate-200">Auto-Flip Cards</span>
+                <input
+                  type="checkbox"
+                  checked={autoFlipCards}
+                  onChange={(e) => {
+                    setAutoFlipCards(e.target.checked);
+                    localStorage.setItem('greedstreet_autoflip', String(e.target.checked));
+                  }}
+                  className="w-4 h-4 accent-emerald-500"
+                />
+              </label>
+              <label className="flex items-center justify-between bg-black/20 border border-white/15 rounded-xl px-3 py-2 cursor-pointer">
+                <span className="text-xs font-semibold text-slate-200">Auto-End Turn</span>
+                <input
+                  type="checkbox"
+                  checked={autoEndTurn}
+                  onChange={(e) => {
+                    setAutoEndTurn(e.target.checked);
+                    localStorage.setItem('greedstreet_auto_end_turn', String(e.target.checked));
+                  }}
+                  className="w-4 h-4 accent-emerald-500"
+                />
+              </label>
+            </div>
+
+            {/* Default Player Name & Favorite World Edition (Synced with Menu Settings) */}
+            <div className="space-y-2 rounded-2xl bg-black/20 border border-white/15 p-3">
+              <div className="space-y-1">
+                <label className="block font-['Fredoka',sans-serif] text-xs font-bold text-slate-300">
+                  Default Player Name
+                </label>
+                <input
+                  type="text"
+                  value={prefPlayerName}
+                  onChange={(e) => {
+                    setPrefPlayerName(e.target.value);
+                    localStorage.setItem('greedstreet_player_name', e.target.value);
+                  }}
+                  placeholder={pickFunnyPlayerName()}
+                  className="w-full px-3.5 py-1.5 rounded-full bg-black/30 border border-white/20 text-white text-xs focus:outline-none focus:border-amber-300"
+                />
+              </div>
+              <div className="space-y-1">
+                <span className="block font-['Fredoka',sans-serif] text-xs font-bold text-slate-300">
+                  Favorite World Edition
                 </span>
-                <div className="grid grid-cols-3 gap-2">
-                  {(
-                    [
-                      { id: 'dark', label: 'Dark' },
-                      { id: 'light', label: 'Light' },
-                      { id: 'amoled', label: 'AMOLED' },
-                    ] as { id: AppThemeMode; label: string }[]
-                  ).map((m) => (
+                <div className="flex flex-wrap gap-1.5">
+                  {WORLD_EDITIONS.map((ed) => (
                     <button
-                      key={m.id}
+                      key={ed.id}
                       type="button"
-                      onClick={() => setAppTheme(m.id)}
-                      className={`py-1.5 px-2.5 rounded-full font-['Fredoka',sans-serif] text-xs font-bold border transition-all ${appTheme === m.id
-                        ? 'bg-amber-400 text-slate-950 border-amber-200 shadow'
+                      onClick={() => {
+                        setDefaultEdition(ed.id);
+                        localStorage.setItem('greedstreet_edition', ed.id);
+                      }}
+                      className={`px-2.5 py-1 rounded-full font-['Fredoka',sans-serif] text-[11px] font-bold border transition-all ${defaultEdition === ed.id
+                        ? 'bg-sky-500 border-white text-white shadow'
                         : 'bg-white/10 border-white/15 text-slate-200 hover:bg-white/20'
                         }`}
                     >
-                      {m.label}
+                      {ed.flag} {ed.label}
                     </button>
                   ))}
                 </div>
               </div>
+            </div>
 
-              {/* Audio & SFX Tests */}
-              <div className="space-y-2 rounded-2xl bg-black/20 border border-white/15 p-3">
-                <label className="flex items-center justify-between cursor-pointer">
-                  <span className="text-sm font-bold text-white">Sound Effects</span>
-                  <input
-                    type="checkbox"
-                    checked={!muted}
-                    onChange={(e) => {
-                      const nextMuted = !e.target.checked;
-                      setMuted(nextMuted);
-                      localStorage.setItem('greedstreet_muted', String(nextMuted));
-                    }}
-                    className="w-4 h-4 accent-emerald-500"
-                  />
-                </label>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => playTurnStartSound(muted)}
-                    className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-lime-200"
-                  >
-                    Turn SFX
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => playPropertyNoteSound(muted)}
-                    className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-amber-200"
-                  >
-                    Note SFX
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => playChanceCardSound(muted)}
-                    className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-sky-200"
-                  >
-                    Chance/Chest
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => playBuildHouseSound(muted)}
-                    className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-emerald-200"
-                  >
-                    Build SFX
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => playAuctionBidSound(muted)}
-                    className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-orange-200"
-                  >
-                    Auction SFX
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => playGoToJailSound(muted)}
-                    className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-rose-200"
-                  >
-                    Jail SFX
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => playTaxSound(muted)}
-                    className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-pink-200"
-                  >
-                    Tax SFX
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => playBankruptcySound(muted)}
-                    className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-red-200"
-                  >
-                    Bankrupt
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => playChatMessageSound(muted)}
-                    className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-purple-200"
-                  >
-                    Chat SFX
-                  </button>
-                </div>
-              </div>
-
-              {/* AI Speed Selector */}
-              <div className="space-y-1.5">
-                <span className="block font-['Fredoka',sans-serif] text-xs font-bold text-slate-300 uppercase tracking-wider">
-                  AI Bot Speed
-                </span>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                  {(
-                    [
-                      { id: 'slowest', label: 'Slowest (Default)' },
-                      { id: 'slow', label: 'Slow' },
-                      { id: 'medium', label: 'Medium' },
-                      { id: 'fast', label: 'Fast' },
-                    ] as { id: AISpeedMode; label: string }[]
-                  ).map((sp) => (
-                    <button
-                      key={sp.id}
-                      type="button"
-                      onClick={() => {
-                        setAiSpeed(sp.id);
-                        localStorage.setItem('greedstreet_ai_speed', sp.id);
-                      }}
-                      className={`py-1.5 px-2.5 rounded-full font-['Fredoka',sans-serif] text-xs font-bold border transition-all ${
-                        aiSpeed === sp.id
-                          ? 'bg-emerald-400 text-slate-950 border-emerald-200 shadow'
-                          : 'bg-white/10 border-white/15 text-slate-200 hover:bg-white/20'
-                      }`}
-                    >
-                      {sp.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Gameplay & Visual Toggles */}
-              <div className="grid sm:grid-cols-2 gap-2">
-                <label className="flex items-center justify-between bg-black/20 border border-white/15 rounded-xl px-3 py-2 cursor-pointer">
-                  <span className="text-xs font-semibold text-slate-200">3D Animations</span>
-                  <input
-                    type="checkbox"
-                    checked={animationsEnabled}
-                    onChange={(e) => {
-                      setAnimationsEnabled(e.target.checked);
-                      localStorage.setItem('greedstreet_animations', String(e.target.checked));
-                    }}
-                    className="w-4 h-4 accent-emerald-500"
-                  />
-                </label>
-                <label className="flex items-center justify-between bg-black/20 border border-white/15 rounded-xl px-3 py-2 cursor-pointer">
-                  <span className="text-xs font-semibold text-slate-200">Mobile Smooth Mode</span>
-                  <input
-                    type="checkbox"
-                    checked={reduceMotion}
-                    onChange={(e) => {
-                      setReduceMotion(e.target.checked);
-                      localStorage.setItem('greedstreet_reduce_motion', String(e.target.checked));
-                    }}
-                    className="w-4 h-4 accent-emerald-500"
-                  />
-                </label>
-                <label className="flex items-center justify-between bg-black/20 border border-white/15 rounded-xl px-3 py-2 cursor-pointer">
-                  <span className="text-xs font-semibold text-slate-200">Auto-Flip Cards</span>
-                  <input
-                    type="checkbox"
-                    checked={autoFlipCards}
-                    onChange={(e) => {
-                      setAutoFlipCards(e.target.checked);
-                      localStorage.setItem('greedstreet_autoflip', String(e.target.checked));
-                    }}
-                    className="w-4 h-4 accent-emerald-500"
-                  />
-                </label>
-                <label className="flex items-center justify-between bg-black/20 border border-white/15 rounded-xl px-3 py-2 cursor-pointer">
-                  <span className="text-xs font-semibold text-slate-200">Auto-End Turn</span>
-                  <input
-                    type="checkbox"
-                    checked={autoEndTurn}
-                    onChange={(e) => {
-                      setAutoEndTurn(e.target.checked);
-                      localStorage.setItem('greedstreet_auto_end_turn', String(e.target.checked));
-                    }}
-                    className="w-4 h-4 accent-emerald-500"
-                  />
-                </label>
-              </div>
-
-              {/* Default Player Name & Favorite World Edition (Synced with Menu Settings) */}
-              <div className="space-y-2 rounded-2xl bg-black/20 border border-white/15 p-3">
-                <div className="space-y-1">
-                  <label className="block font-['Fredoka',sans-serif] text-xs font-bold text-slate-300">
-                    Default Player Name
-                  </label>
-                  <input
-                    type="text"
-                    value={prefPlayerName}
-                    onChange={(e) => {
-                      setPrefPlayerName(e.target.value);
-                      localStorage.setItem('greedstreet_player_name', e.target.value);
-                    }}
-                    placeholder={pickFunnyPlayerName()}
-                    className="w-full px-3.5 py-1.5 rounded-full bg-black/30 border border-white/20 text-white text-xs focus:outline-none focus:border-amber-300"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <span className="block font-['Fredoka',sans-serif] text-xs font-bold text-slate-300">
-                    Favorite World Edition
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {WORLD_EDITIONS.map((ed) => (
-                      <button
-                        key={ed.id}
-                        type="button"
-                        onClick={() => {
-                          setDefaultEdition(ed.id);
-                          localStorage.setItem('greedstreet_edition', ed.id);
-                        }}
-                        className={`px-2.5 py-1 rounded-full font-['Fredoka',sans-serif] text-[11px] font-bold border transition-all ${
-                          defaultEdition === ed.id
-                            ? 'bg-sky-500 border-white text-white shadow'
-                            : 'bg-white/10 border-white/15 text-slate-200 hover:bg-white/20'
-                        }`}
-                      >
-                        {ed.flag} {ed.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* Local Profile Photo (Upload + Remove) */}
-              <div className="flex items-center justify-between gap-2 bg-black/20 border border-white/15 rounded-2xl px-3 py-2">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-full bg-white/10 border border-amber-300/60 overflow-hidden flex items-center justify-center">
-                    {myAvatarUrl ? (
-                      <img src={myAvatarUrl} alt="Avatar" className="w-full h-full object-cover" />
-                    ) : (
-                      <Camera className="w-4 h-4 text-amber-300" />
-                    )}
-                  </div>
-                  <span className="text-xs font-bold text-white">Profile Photo</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <label className="cursor-pointer px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 text-xs font-bold text-amber-200">
-                    Upload
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        try {
-                          const compressed = await compressAvatarFile(file);
-                          saveStoredAvatar(compressed);
-                          setMyAvatarUrl(compressed);
-                        } catch {
-                          // ignore invalid file
-                        }
-                      }}
-                    />
-                  </label>
-                  {myAvatarUrl && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        saveStoredAvatar(null);
-                        setMyAvatarUrl(null);
-                      }}
-                      className="px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-200 text-xs font-bold"
-                    >
-                      Remove
-                    </button>
+            {/* Local Profile Photo (Upload + Remove) */}
+            <div className="flex items-center justify-between gap-2 bg-black/20 border border-white/15 rounded-2xl px-3 py-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-full bg-white/10 border border-amber-300/60 overflow-hidden flex items-center justify-center">
+                  {myAvatarUrl ? (
+                    <img src={myAvatarUrl} alt="Avatar" className="w-full h-full object-cover" />
+                  ) : (
+                    <Camera className="w-4 h-4 text-amber-300" />
                   )}
                 </div>
+                <span className="text-xs font-bold text-white">Profile Photo</span>
               </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    try {
-                      if (typeof indexedDB !== 'undefined') {
-                        indexedDB.deleteDatabase('greedstreet-game');
+              <div className="flex items-center gap-1.5">
+                <label className="cursor-pointer px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 text-xs font-bold text-amber-200">
+                  Upload
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      try {
+                        const compressed = await compressAvatarFile(file);
+                        saveStoredAvatar(compressed);
+                        setMyAvatarUrl(compressed);
+                      } catch {
+                        // ignore invalid file
                       }
-                    } catch {
-                      // ignore
-                    }
-                  }}
-                  className="py-2 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 text-xs font-bold flex items-center justify-center gap-1.5"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  Clear Saves
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMuted(false);
-                    setAiSpeed('slowest');
-                    setAnimationsEnabled(true);
-                    setReduceMotion(false);
-                    setAutoFlipCards(true);
-                    setAutoEndTurn(false);
-                    setDefaultEdition('classic');
-                    setPrefPlayerName('');
-                    localStorage.removeItem('greedstreet_muted');
-                    localStorage.removeItem('greedstreet_ai_speed');
-                    localStorage.removeItem('greedstreet_animations');
-                    localStorage.removeItem('greedstreet_reduce_motion');
-                    localStorage.removeItem('greedstreet_autoflip');
-                    localStorage.removeItem('greedstreet_auto_end_turn');
-                    localStorage.removeItem('greedstreet_edition');
-                    localStorage.removeItem('greedstreet_player_name');
-                  }}
-                  className="py-2 px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5"
-                >
-                  Reset Defaults
-                </button>
+                    }}
+                  />
+                </label>
+                {myAvatarUrl && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      saveStoredAvatar(null);
+                      setMyAvatarUrl(null);
+                    }}
+                    className="px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-200 text-xs font-bold"
+                  >
+                    Remove
+                  </button>
+                )}
               </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    if (typeof indexedDB !== 'undefined') {
+                      indexedDB.deleteDatabase('greedstreet-game');
+                    }
+                  } catch {
+                    // ignore
+                  }
+                }}
+                className="py-2 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 text-xs font-bold flex items-center justify-center gap-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Clear Saves
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMuted(false);
+                  setAiSpeed('slowest');
+                  setAnimationsEnabled(true);
+                  setReduceMotion(false);
+                  setAutoFlipCards(true);
+                  setAutoEndTurn(false);
+                  setDefaultEdition('classic');
+                  setPrefPlayerName('');
+                  localStorage.removeItem('greedstreet_muted');
+                  localStorage.removeItem('greedstreet_ai_speed');
+                  localStorage.removeItem('greedstreet_animations');
+                  localStorage.removeItem('greedstreet_reduce_motion');
+                  localStorage.removeItem('greedstreet_autoflip');
+                  localStorage.removeItem('greedstreet_auto_end_turn');
+                  localStorage.removeItem('greedstreet_edition');
+                  localStorage.removeItem('greedstreet_player_name');
+                }}
+                className="py-2 px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5"
+              >
+                Reset Defaults
+              </button>
+            </div>
           </div>
         </Modal>
       )}

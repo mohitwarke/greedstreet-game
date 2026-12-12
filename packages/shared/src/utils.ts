@@ -206,7 +206,7 @@ export function getPlayerProperties(board: Property[], playerId: UUID): Property
  * Check if player owns all properties in a group (monopoly)
  */
 export function hasMonopoly(board: Property[], playerId: UUID, group: PropertyGroup): boolean {
-  const groupProps = board.filter(p => p.group === group && p.type === PropertyType.STREET);
+  const groupProps = board.filter(p => p.group === group);
   return groupProps.length > 0 && groupProps.every(p => p.ownerId === playerId);
 }
 

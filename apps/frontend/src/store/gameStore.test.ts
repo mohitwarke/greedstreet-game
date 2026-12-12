@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { AIDifficulty, GamePhase, PlayerAction, WORLD_EDITIONS } from '@monopoly/shared';
+import { AIDifficulty, GamePhase, PlayerAction, PropertyGroup, WORLD_EDITIONS, calculateRent } from '@monopoly/shared';
 import { GameEngine, createRollDiceMove, createEndTurnMove } from '@monopoly/game-engine';
 import { Board, PropertyDetail } from '@monopoly/ui-components';
 import { useGameStore } from './gameStore';
@@ -778,5 +778,213 @@ describe('Local Browser Monopoly GameStore & Board', () => {
 
     // 2. Ending turn while money < 0 must throw InsufficientFundsError
     expect(() => engine.applyMove(createEndTurnMove(p1Id))).toThrow();
+  });
+
+  it('deducts rent from human visitor (pays AI) and AI visitor (pays human), and renders PAID vs COLLECT RENT on Board', async () => {
+    await useGameStore.getState().startLocalGame([
+      { name: 'Human', isAI: false, color: '#10B981' },
+      { name: 'Bot', isAI: true, aiDifficulty: AIDifficulty.MEDIUM, color: '#F59E0B' },
+    ]);
+    const base = useGameStore.getState().gameState!;
+    const human = base.players[0];
+    const bot = base.players[1];
+    const prop = base.board.find((p) => p.boardPosition === 3)!; // Rent $4
+
+    // Case A: Human lands on Bot's property -> Human loses $4, Bot gains $4
+    const botOwnerState = {
+      ...base,
+      currentPlayerIndex: 0,
+      board: base.board.map((p) => (p.id === prop.id ? { ...p, ownerId: bot.id } : p)),
+      players: base.players.map((p) => (p.id === bot.id ? { ...p, properties: [prop.id] } : p)),
+    };
+    const rng1 = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2); // 1+2=3
+    const rollHuman = createRollDiceMove(human.id);
+    rollHuman.turn = botOwnerState.turn;
+    const afterHumanPays = new GameEngine(botOwnerState).applyMove(rollHuman);
+    rng1.mockRestore();
+
+    expect(afterHumanPays.players[0].money).toBe(1496);
+    expect(afterHumanPays.players[1].money).toBe(1504);
+
+    // Payer perspective on Board: PAID BOT / -$4
+    const { rerender } = render(
+      React.createElement(Board, {
+        gameState: afterHumanPays,
+        currentPlayer: afterHumanPays.players[0],
+        canCollectRent: false,
+        activeRentAlert: {
+          id: afterHumanPays.lastRentEvent!.id,
+          propertyId: prop.id,
+          boardPosition: 3,
+          visitorName: 'Human',
+          ownerName: 'Bot',
+          amount: 4,
+        },
+      })
+    );
+    expect(screen.getByText('PAID BOT')).toBeInTheDocument();
+    expect(screen.getByText(/-\$4/)).toBeInTheDocument();
+
+    // Case B: Bot lands on Human's property -> Bot loses $4, Human gains $4; Owner perspective shows COLLECT RENT / +$4
+    const humanOwnerState = {
+      ...base,
+      currentPlayerIndex: 1,
+      board: base.board.map((p) => (p.id === prop.id ? { ...p, ownerId: human.id } : p)),
+      players: base.players.map((p) => (p.id === human.id ? { ...p, properties: [prop.id] } : p)),
+    };
+    const rng2 = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2); // 1+2=3
+    const rollBot = createRollDiceMove(bot.id);
+    rollBot.turn = humanOwnerState.turn;
+    const afterBotPays = new GameEngine(humanOwnerState).applyMove(rollBot);
+    rng2.mockRestore();
+
+    expect(afterBotPays.players[1].money).toBe(1496);
+    expect(afterBotPays.players[0].money).toBe(1504);
+
+    rerender(
+      React.createElement(Board, {
+        gameState: afterBotPays,
+        currentPlayer: afterBotPays.players[0],
+        canCollectRent: true,
+        activeRentAlert: {
+          id: afterBotPays.lastRentEvent!.id,
+          propertyId: prop.id,
+          boardPosition: 3,
+          visitorName: 'Bot',
+          ownerName: 'Human',
+          amount: 4,
+        },
+      })
+    );
+    expect(screen.getByText('COLLECT RENT')).toBeInTheDocument();
+    expect(screen.getByText(/\+\$4/)).toBeInTheDocument();
+  });
+
+  it('charges 10x dice roll when a player owns both Utilities', async () => {
+    await useGameStore.getState().startLocalGame([
+      { name: 'Visitor', isAI: false },
+      { name: 'Utility Baron', isAI: true, aiDifficulty: AIDifficulty.MEDIUM },
+    ]);
+    const state = useGameStore.getState().gameState!;
+    const utilities = state.board.filter((p) => p.group === PropertyGroup.UTILITY);
+    expect(utilities.length).toBe(2);
+
+    const ownerId = state.players[1].id;
+    const utilityIds = utilities.map((u) => u.id);
+    const updatedBoard = state.board.map((p) =>
+      utilityIds.includes(p.id) ? { ...p, ownerId } : p
+    );
+    const ownedUtility = updatedBoard.find((p) => p.id === utilities[0].id)!;
+    const singleUtilityBoard = state.board.map((p) =>
+      p.id === utilities[0].id ? { ...p, ownerId } : p
+    );
+    const dice = { die1: 3, die2: 5, isDouble: false, total: 8 };
+    expect(calculateRent(ownedUtility, singleUtilityBoard, dice)).toBe(32);
+    expect(calculateRent(ownedUtility, updatedBoard, dice)).toBe(80);
+  });
+
+  it('allows MORTGAGE_PROPERTY in JAIL_DECISION and clamps card transfers & auctionOnDecline: false', async () => {
+    await useGameStore.getState().startLocalGame([
+      { name: 'P1', isAI: false },
+      { name: 'P2', isAI: false },
+      { name: 'P3', isAI: false },
+    ]);
+    const base = useGameStore.getState().gameState!;
+    const p1 = base.players[0];
+    const p2 = base.players[1];
+    const p3 = base.players[2];
+    const cheapProp = base.board.find((p) => p.boardPosition === 1)!; // Mediterranean / price $60, mortgage $30
+
+    // 1. MORTGAGE_PROPERTY works during GamePhase.JAIL_DECISION
+    const jailState = {
+      ...base,
+      phase: GamePhase.JAIL_DECISION,
+      currentPlayerIndex: 0,
+      board: base.board.map((p) => (p.id === cheapProp.id ? { ...p, ownerId: p1.id } : p)),
+      players: base.players.map((p, idx) =>
+        idx === 0 ? { ...p, inJail: true, jailTurns: 2, money: 20, properties: [cheapProp.id] } : p
+      ),
+    };
+    const afterMortgage = new GameEngine(jailState).applyMove({
+      playerId: p1.id,
+      turn: jailState.turn,
+      phase: GamePhase.JAIL_DECISION,
+      action: PlayerAction.MORTGAGE_PROPERTY,
+      data: { propertyId: cheapProp.id },
+    });
+    expect(afterMortgage.players[0].money).toBe(20 + cheapProp.mortgageValue);
+
+    // 2. receiveFromEachPlayer clamps to insolvent debtors (no fake cash created)
+    const receiveState = {
+      ...base,
+      currentPlayerIndex: 0,
+      chanceDeck: [
+        {
+          id: 'test-recv-each',
+          type: 'chance' as const,
+          text: 'Collect $50 from each player',
+          action: { type: 'receiveFromEachPlayer' as const, amount: 50 },
+        },
+        ...base.chanceDeck,
+      ],
+      players: [
+        { ...p1, position: 4, money: 100 }, // 4 + 3 = 7 (Chance)
+        { ...p2, money: 10 },
+        { ...p3, money: 100 },
+      ],
+    };
+    const rngRecv = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2); // 1+2=3 -> pos 7
+    const rollRecv = createRollDiceMove(p1.id);
+    rollRecv.turn = receiveState.turn;
+    const afterRecv = new GameEngine(receiveState).applyMove(rollRecv);
+    rngRecv.mockRestore();
+    // P2 only had $10, P3 paid $50 -> P1 receives 10 + 50 = 60 (160 total, NOT 200)
+    expect(afterRecv.players[0].money).toBe(160);
+    expect(afterRecv.players[1].money).toBe(-40);
+    expect(afterRecv.players[2].money).toBe(50);
+
+    // 3. payEachPlayer clamps to insolvent payer (no fake cash given to recipients)
+    const payState = {
+      ...base,
+      currentPlayerIndex: 0,
+      chanceDeck: [
+        {
+          id: 'test-pay-each',
+          type: 'chance' as const,
+          text: 'Pay $50 to each player',
+          action: { type: 'payEachPlayer' as const, amount: 50 },
+        },
+        ...base.chanceDeck,
+      ],
+      players: [
+        { ...p1, position: 4, money: 15 }, // 4 + 3 = 7 (Chance)
+        { ...p2, money: 100 },
+        { ...p3, money: 100 },
+      ],
+    };
+    const rngPay = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2);
+    const rollPay = createRollDiceMove(p1.id);
+    rollPay.turn = payState.turn;
+    const afterPay = new GameEngine(payState).applyMove(rollPay);
+    rngPay.mockRestore();
+    const totalRecipientGain =
+      (afterPay.players[1].money - 100) + (afterPay.players[2].money - 100);
+    expect(totalRecipientGain).toBe(15);
+
+    // 4. auctionOnDecline: false leaves unaffordable unowned property unowned without starting an auction
+    const noAuctionState = {
+      ...base,
+      rulesConfig: { ...base.rulesConfig, auctionOnDecline: false },
+      currentPlayerIndex: 0,
+      players: base.players.map((p, idx) => (idx === 0 ? { ...p, money: 10 } : p)),
+    };
+    const rngNoAuc = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2); // pos 3 ($60)
+    const rollNoAuc = createRollDiceMove(p1.id);
+    rollNoAuc.turn = noAuctionState.turn;
+    const afterNoAuc = new GameEngine(noAuctionState).applyMove(rollNoAuc);
+    rngNoAuc.mockRestore();
+    expect(afterNoAuc.activeAuction).toBeUndefined();
+    expect(afterNoAuc.phase).toBe(GamePhase.PLAYING);
+    expect(afterNoAuc.board.find((p) => p.boardPosition === 3)?.ownerId).toBeNull();
   });
 });

@@ -966,10 +966,11 @@ export const Board: React.FC<BoardProps> = React.memo(({
               }
             >
               <span className="board-rent-popup-tag">
-                {canCollectRent ? 'COLLECT RENT' : `${activeRentAlert.ownerName.toUpperCase()}'S RENT`}
+                {canCollectRent ? 'COLLECT RENT' : `PAID ${activeRentAlert.ownerName.toUpperCase()}`}
               </span>
               <span className="board-rent-popup-detail">
-                +{formatMoney(activeRentAlert.amount)} • {activeRentAlert.visitorName}
+                {canCollectRent ? '+' : '-'}
+                {formatMoney(activeRentAlert.amount)} • {activeRentAlert.visitorName}
               </span>
             </button>
           );
@@ -1081,7 +1082,9 @@ export const PropertyDetail: React.FC<PropertyDetailProps> = ({
               </span>
               {recentRent && (
                 <span className="px-1.5 py-0.5 rounded-full bg-slate-950 text-amber-300 text-[10px]">
-                  COLLECT RENT +{formatMoney(recentRent.amount)}
+                  {isOwner
+                    ? `COLLECT RENT +${formatMoney(recentRent.amount)}`
+                    : `PAID RENT -${formatMoney(recentRent.amount)}`}
                 </span>
               )}
             </div>

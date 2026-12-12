@@ -164,9 +164,17 @@ export class GameEngine {
           throw new InvalidGamePhaseError(state.id, phase, GamePhaseEnum.JAIL_DECISION);
         }
         break;
-      case PlayerActionEnum.BUILD_HOUSE:
       case PlayerActionEnum.SELL_HOUSE:
       case PlayerActionEnum.MORTGAGE_PROPERTY:
+        if (
+          phase !== GamePhaseEnum.PLAYING &&
+          phase !== GamePhaseEnum.TURN_END &&
+          phase !== GamePhaseEnum.JAIL_DECISION
+        ) {
+          throw new InvalidGamePhaseError(state.id, phase, GamePhaseEnum.PLAYING);
+        }
+        break;
+      case PlayerActionEnum.BUILD_HOUSE:
       case PlayerActionEnum.UNMORTGAGE_PROPERTY:
         if (phase !== GamePhaseEnum.PLAYING && phase !== GamePhaseEnum.TURN_END) {
           throw new InvalidGamePhaseError(state.id, phase, GamePhaseEnum.PLAYING);
@@ -395,10 +403,12 @@ export class GameEngine {
           endsAt: Date.now() + GAME_CONSTANTS.AUCTION_TIMEOUT_MS,
           status: 'active',
         };
-      } else {
-        // Can't afford printed price -> immediate auction
+      } else if (state.rulesConfig.auctionOnDecline) {
+        // Can't afford printed price -> immediate auction when auctions are enabled
         this.moveEvents.push(`Landed on ${property.name} — straight to Live Auction`);
         this.startAuction(state, property);
+      } else {
+        this.moveEvents.push(`Landed on ${property.name} (unable to buy)`);
       }
     } else if (property.ownerId !== player.id) {
       // Owned by another player - collect rent unless mortgaged
@@ -537,16 +547,14 @@ export class GameEngine {
       case 'receiveFromEachPlayer':
         for (const other of state.players) {
           if (other.id !== player.id && !other.isBankrupt) {
-            other.money -= action.amount;
-            player.money += action.amount;
+            this.transferMoney(state, other.id, player.id, action.amount);
           }
         }
         break;
       case 'payEachPlayer':
         for (const other of state.players) {
           if (other.id !== player.id && !other.isBankrupt) {
-            player.money -= action.amount;
-            other.money += action.amount;
+            this.transferMoney(state, player.id, other.id, action.amount);
           }
         }
         break;
@@ -558,7 +566,7 @@ export class GameEngine {
         break;
       case 'advanceTo': {
         // Collect GO salary whenever advancing clockwise passes/lands on GO
-        if (action.target <= player.position) {
+        if (action.collectGo !== false && action.target <= player.position) {
           player.money += state.rulesConfig.goSalary;
         }
         player.position = action.target;
@@ -1063,6 +1071,12 @@ export class GameEngine {
             const refund = prop.houses * Math.floor(prop.houseCost / 2);
             creditor.money += refund;
             prop.houses = 0;
+          }
+          if (prop.isMortgaged) {
+            const transferFee = Math.ceil(
+              prop.mortgageValue * state.rulesConfig.mortgageInterestRate
+            );
+            creditor.money -= transferFee;
           }
           prop.ownerId = creditor.id;
           if (!creditor.properties.includes(prop.id)) {
